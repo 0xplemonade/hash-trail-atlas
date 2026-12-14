@@ -800,24 +800,35 @@ PRODUCTION_SPECS = {
         },
         end_step=19,
     ),
-    "Q11R_exactR1_k29_zA12_14_e20_q4bp": dict(
+    "Q11R_exactR1_k13_zA12_14_e20_q4bp": dict(
         zero_A=(12, 13, 14),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(13, include_step20=True)[0],
+        pin_E=exact_r1_pins(13, include_step20=True)[1],
+        end_step=20,
+        carrier_k=13,
+    ),
+    # Note: for k in {28, 29, 30, 31}, A[14]=0 alone makes rotated exactR1 UNSAT due to
+    # the step-18 bit-31/bit-0 carry boundary; shifting the 3-round zero-A spine to
+    # zero_A=(11, 12, 13) keeps A[14] open while closing Step 20 (W[20]=g20 eliminated).
+    "Q11R_exactR1_k29_zA11_13_e20_q4bp": dict(
+        zero_A=(11, 12, 13),
         zero_E=(20,),
         pin_A=exact_r1_pins(29, include_step20=True)[0],
         pin_E=exact_r1_pins(29, include_step20=True)[1],
         end_step=20,
         carrier_k=29,
     ),
-    "Q11R_exactR1_k30_zA12_14_e20_q4bp": dict(
-        zero_A=(12, 13, 14),
+    "Q11R_exactR1_k30_zA11_13_e20_q4bp": dict(
+        zero_A=(11, 12, 13),
         zero_E=(20,),
         pin_A=exact_r1_pins(30, include_step20=True)[0],
         pin_E=exact_r1_pins(30, include_step20=True)[1],
         end_step=20,
         carrier_k=30,
     ),
-    "Q11R_exactR1_k31_zA12_14_e20_q4bp": dict(
-        zero_A=(12, 13, 14),
+    "Q11R_exactR1_k31_zA11_13_e20_q4bp": dict(
+        zero_A=(11, 12, 13),
         zero_E=(20,),
         pin_A=exact_r1_pins(31, include_step20=True)[0],
         pin_E=exact_r1_pins(31, include_step20=True)[1],
