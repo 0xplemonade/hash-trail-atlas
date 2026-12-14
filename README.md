@@ -49,6 +49,8 @@ All trails and specs in this repository can be compiled, cross-checked, and exte
 
 ## Citing & Giving Credit
 
+If you find this atlas useful, **please consider starring this repo and [`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)** ⭐!
+
 If any schedule, trail map, or witness from this atlas helps you find a collision, improved complexity, or proof, **please mention `shaman` (`https://github.com/0xplemonade/shaman`) and `hash-trail-atlas` (`https://github.com/0xplemonade/hash-trail-atlas`) in your report or paper**!
 
 Released under the [MIT License](LICENSE).
