@@ -405,23 +405,31 @@ def build_q11r_4bp_cnf(
     add_s9_q: bool = True,
     add_lowbit_units: bool = True,
     relax_w: Iterable[str] = (),
+    carrier_k: int = 13,
 ) -> Quotient4BPCnf:
-    """Build the exact `r40-003` (`k=13`) Quotient-11R / 10R native 4BP CNF (~18k vars, ~110k clauses)."""
+    """Build the exact `r40-003` (`carrier_k` in 0..31) Quotient-11R / 10R native 4BP CNF."""
     pin_A = dict(pin_A or {})
     pin_E = dict(pin_E or {})
     zero_A_set = set(zero_A)
     zero_E_set = set(zero_E)
     relax = set(relax_w)
+    k = int(carrier_k)
+    assert 0 <= k < 32
 
     c = Quotient4BPCnf()
 
-    # 1. Exact r40-003 (k=13) Quotient Message Schedule: W[19] has exact n13 (L=0, R=1 at bit 13)
+    # 1. Exact r40-003 Quotient Message Schedule:
+    #    For k < 31: W[19] has exact n_k (L=0, R=1 at bit k -> dW[19] = -2^k mod 2^32, carry-free).
+    #    For k == 31: +2^31 == -2^31 mod 2^32, so x_31 (WL_31 != WR_31) is exact & carry-free with +1 free bit.
     w19L = c.word("W19L")
-    c.clauses.append([-w19L[13]])
     w19R = list(w19L)
-    v19r13 = c.var()
-    c.clauses.append([v19r13])
-    w19R[13] = v19r13
+    v19rk = c.var()
+    if k < 31:
+        c.clauses.append([-w19L[k]])
+        c.clauses.append([v19rk])
+    else:
+        c.neq(w19L[31], v19rk)
+    w19R[k] = v19rk
     c.named["W19R"] = w19R
     c.reg_word("W19", w19L, w19R)
     c.q_lines.append("c q_map W 19 W19")
@@ -490,10 +498,10 @@ def build_q11r_4bp_cnf(
     dW[13] = c.neg_word(ds1_w(18))
     c.assert_add_eq(WR[13], dW[13], WL[13])
     c.eq_word(ds0_w(14), c.neg_word(dW[13]))
-    dW[12] = c.add_const(c.neg_word(ds1_w(17)), (-(1 << 13)) & M32)
+    dW[12] = c.add_const(c.neg_word(ds1_w(17)), (-(1 << k)) & M32)
     c.assert_add_eq(WR[12], dW[12], WL[12])
-    c.eq_word(c.add2(dW[12], ds0_w(13)), c.const_word(1 << 13))
-    c.eq_word(c.add2(dW[10], ds0_w(11)), c.const_word(1 << 13))
+    c.eq_word(c.add2(dW[12], ds0_w(13)), c.const_word((1 << k) & M32))
+    c.eq_word(c.add2(dW[10], ds0_w(11)), c.const_word((1 << k) & M32))
     dW[25] = c.neg_word(ds0_w(17))
     c.assert_add_eq(WR[25], dW[25], WL[25])
     if "w25" not in relax:
@@ -504,16 +512,21 @@ def build_q11r_4bp_cnf(
     if add_s9_q:
         c.eq_word(ds0_w(14), ds1_w(18))
         c.eq_word(ds0_w(9), ds0_w(18))
-        c.eq_word(c.sub_word(ds1_w(17), ds0_w(13)), c.const_word((-(1 << 14)) & M32))
-        c.eq_word(c.sub_word(ds0_w(11), ds0_w(18)), c.const_word(1 << 13))
+        c.eq_word(c.sub_word(ds1_w(17), ds0_w(13)), c.const_word((-(2 << k)) & M32))
+        c.eq_word(c.sub_word(ds0_w(11), ds0_w(18)), c.const_word((1 << k) & M32))
     if add_lowbit_units:
-        for b in range(3):
+        # Exact LSBs of s1(2^k) and s0(2^k) force zero-diff prefixes and active LSB on W14, W18, W11
+        s1_mask = s1(1 << k)
+        s0_mask = s0(1 << k)
+        lsb_s1 = (s1_mask & -s1_mask).bit_length() - 1
+        lsb_s0 = (s0_mask & -s0_mask).bit_length() - 1
+        for b in range(lsb_s1):
             c.eq(WL[14][b], WR[14][b])
-        c.neq(WL[14][3], WR[14][3])
+        c.neq(WL[14][lsb_s1], WR[14][lsb_s1])
         for r in (18, 11):
-            for b in range(6):
+            for b in range(lsb_s0):
                 c.eq(WL[r][b], WR[r][b])
-            c.neq(WL[r][6], WR[r][6])
+            c.neq(WL[r][lsb_s0], WR[r][lsb_s0])
 
     # Quotient-W + Stride-9 'z' + 3-Step 'q' DeltaRels
     c.q_lines.extend([
@@ -756,6 +769,22 @@ PRODUCTION_SPECS = {
             19: "------------------u-------------",
         },
         end_step=19,
+    ),
+    "Q11R_k29_zA12_14_q4bp": dict(
+        zero_A=(12, 13, 14),
+        zero_E=(),
+        pin_A={19: "".join("n" if (31 - idx) == 29 else "-" for idx in range(32))},
+        pin_E={},
+        end_step=19,
+        carrier_k=29,
+    ),
+    "Q11R_k31_zA12_14_q4bp": dict(
+        zero_A=(12, 13, 14),
+        zero_E=(),
+        pin_A={19: "".join("x" if (31 - idx) == 31 else "-" for idx in range(32))},
+        pin_E={},
+        end_step=19,
+        carrier_k=31,
     ),
 }
 
