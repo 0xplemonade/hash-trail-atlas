@@ -11,7 +11,9 @@ An open, independently verified atlas of **SHA-256** and **BLAKE3** differential
 | Directory | Contents | Count |
 |---|---|---|
 | [`sha256/global_schedule_atlas/`](sha256/global_schedule_atlas/) | GPU-mined sparse SHA-256 differential message-schedule champions spanning **`R = 16..64`** (concrete `(left16, right16)` pairs + `atlas_index.json`) | **167** champions |
-| [`sha256/r40/`](sha256/r40/) | **40-round SHA-256 (`r40-003`) research release:** concrete `W503`/`W506` schedules, standalone Quotient-11R native 4BP CNF builder (`build_r40_003_quotient.py`), `0.06 s` C Rounds `20..39` SFS finisher (`sfs_finish_40r.py`), `S037a` 10R spec, **10** verified `6R..10R` partial-window concrete witnesses, and **14-theorem pure-kernel Lean 4 proof** (`Sha256R40QuotientAndObstructions.lean`) | **16** files |
+| [`sha256/r40/`](sha256/r40/) | **40-round SHA-256 (`r40-003` & `S10`) research release:** verified schedules (`W503`, `W506`, `r40_003_k29_f40` exact `hw_xor=40` floor, `S10` `hw_xor=26` & `tot_naf=28`), `build_r40_003_quotient.py`, `build_s10_40r.py`, `sfs_finish_40r.py`, `10` verified `6R..10R` partial witnesses, `16`-theorem pure-kernel Lean 4 proof, plus **CyberAxe/Kestrel** `t5d_l9_s11/` (`T5D_L9_S11`, `A2_LZ9_TZ11`, `OneLoad16@W16` w/ Axiom) and `slide40_block2_cliff/` (`n<=7` UNSAT LRAT vs `n=8` SAT cliff) | **50+** files |
+| [`sha256/r43/stern13/`](sha256/r43/stern13/) | **43-round SHA-256 `STERN13` (`qt = 13`) Universal Atlas (CyberAxe & Kestrel):** `9/9` pure-RUP `.cnf`/`.lrat` proofs + ANSI C `lrat_check.c`, `2` concrete 43-round FIPS-180-4 internal-state collision witnesses (`S_30..S_43`), and CUDA joint SMC kernel | **32** files |
+| [`sha256/mwis_carry_sheet/`](sha256/mwis_carry_sheet/) | **Exact-Rational Disjoint Carry-Sheet MWIS DP & `lead0=9` Causal Steering (CyberAxe & Kestrel):** `run_p5_mwis.py` (`4.70x` STERN13, `18.28x`/`9.14x` `r40-003` non-zero-`dE22` `1/7` geometric series), `lead0_9_causal_steer_gpu.cu`, and CUDA verification receipts | **7** files |
 | [`sha256/signed_characteristics/r28_r29/`](sha256/signed_characteristics/r28_r29/) | Verified 28-step and 29-step SHA-256 signed-difference characteristics, matched trails, and concrete 29/30-step SFS collision witnesses | **18** files |
 | [`sha256/signed_characteristics/r38_specs/`](sha256/signed_characteristics/r38_specs/) | 38-step SHA-256 paired-lane differential specifications ready for `shamagic.py` / `shaman` | **10** specs |
 | [`sha256/signed_characteristics/r39/`](sha256/signed_characteristics/r39/) | Verified 39-step SHA-256 signed-difference characteristic (`e90`), concrete 39-step SFS collision witness, paired-lane spec, and 38-support census (`r39_supports_census.json`) | **7** files |
@@ -49,9 +51,12 @@ All trails and specs in this repository can be compiled, cross-checked, and exte
 
 ---
 
-## Authorship & AI Collaboration
+## Authorship, Contributors & AI Collaboration
 
-I am a software engineer, not a mathematician — most of the differential search workflows, algebraic formulations, and solver tooling behind this atlas were developed in collaboration with AI models (**Gemini Neon**, **ChatGPT Sol / Astra**, and **Claude Opus / Fable**). Every schedule champion and collision witness here is independently verified from scratch by `verify_atlas.py`.
+I am a software engineer, not a mathematician — most of the differential search workflows, algebraic formulations, and solver tooling behind this atlas were developed in collaboration with AI models (**Gemini Neon**, **ChatGPT Sol / Astra**, and **Claude Opus / Fable**). Every schedule champion, LRAT proof, and collision witness here is independently verified from scratch by `verify_atlas.py`.
+
+**Community Contributors:**
+- **CyberAxe & Kestrel** (with **Axiom** on `OneLoad16@W16`): `sha256/r43/stern13/` (`R=43` `STERN13` universal LRAT atlas & 43-round witnesses), `sha256/r40/t5d_l9_s11/` (`T5D_L9_S11`, `A2_LZ9_TZ11`, `OneLoad16@W16`), `sha256/mwis_carry_sheet/` (exact-rational disjoint carry-sheet MWIS DP, `1/7` geometric `r40-003` tail law, `lead0=9` Standard-IV causal steering), and `sha256/r40/slide40_block2_cliff/` (`n <= 7` UNSAT LRAT vs. `n = 8` SAT phase cliff).
 
 ---
 

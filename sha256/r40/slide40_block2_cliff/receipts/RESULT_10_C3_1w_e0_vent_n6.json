@@ -1,0 +1,20 @@
+{
+  "arm": "10_C3_1w_e0_vent_n6",
+  "spec": {
+    "mode": "vent",
+    "defect": "1w_e0",
+    "n": 6,
+    "k_start": 34
+  },
+  "vars": 7424,
+  "clauses": 45082,
+  "verdict": "UNSAT",
+  "rc": 20,
+  "wall_s": 0.252,
+  "conflicts": 15929,
+  "cnf_sha256": "0f0bf9a5ed2e6bab7a05a60744619cb55515239c6675af1515b3f0de480ba30c",
+  "lrat_ok": true,
+  "lrat_msg": "s VERIFIED (rup=42626, rat=0, del=69768)",
+  "lrat_bytes": 4876517,
+  "lrat_sha256": "9e0a6f5a06837a3b965d715a1b0a0187d122c6630d6fb107fe73be6a684c448f"
+}

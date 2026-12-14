@@ -1,0 +1,56 @@
+=== SHADOW RTX 5070 HR7+HR8 RUN (2026-12-14T23:15:06Z) ===
+GPU 0: NVIDIA GeForce RTX 5070 (UUID: GPU-397024af-2b7f-0225-f406-f531a172979c)
+--- [1] Compiling & Running hr78_gpu.cu (2B trials r40-003 true dE22 tail) ---
+R40_TAIL W503_r25_39_true_dE22 HITS_ALL=142844596 HITS_NOCARRY_E25=124989947 HITS_SINGLE_SHEET=7813804 TRIALS=1000000000 MULT_ALL_VS_SINGLE=18.281057
+R40_TAIL W506_r25_39_true_dE22 HITS_ALL=142859838 HITS_NOCARRY_E25=125005497 HITS_SINGLE_SHEET=15624304 TRIALS=1000000000 MULT_ALL_VS_SINGLE=9.143437
+CRAM_VERDICT_MODE=strict
+CRAM_VERDICT=DONE
+--- [2] Inspecting & Running sha256_schedule_blaster (R=40..43, qf>=9 lead0>=9 mine) ---
+[GPU-BLAST] GPU: NVIDIA GeForce RTX 5070 | SM 12.0 | SMs=48 | VRAM Free=11016.0 / 12226.6 MiB | Budget=280.0s
+[GPU-BLAST] Loaded 0 seed records from --help
+[GPU-BLAST] Allocated GPU context + buffers: 12.0 MiB (free remaining: 11004.0 MiB)
+[GPU-BLAST] === PHASE 1: OUTWARD BIDIRECTIONAL BLAST (grid=1536 x 256, 64 iters/thr, target 126.0s) ===
+[   0.0s | phase1_blast #  1] evals=   0.00B ( 0.03 B/s) hits=226185 filled=49/49 | R20:3a/3n R32:10a/24n R39:17a/84n R40:18a/94n R48:26a/248n R64:42a/339n
+[   0.7s | phase1_blast #  2] evals=   0.03B ( 0.04 B/s) hits=4629709 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/53n R48:26a/248n R64:37a/286n
+[   3.1s | phase1_blast #  6] evals=   0.13B ( 0.04 B/s) hits=22459407 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/52n R48:24a/188n R64:37a/286n
+[   6.7s | phase1_blast # 12] evals=   0.28B ( 0.04 B/s) hits=51287651 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/52n R48:24a/186n R64:37a/286n
+[  10.3s | phase1_blast # 18] evals=   0.43B ( 0.04 B/s) hits=80131571 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/42n R40:13a/51n R48:24a/186n R64:37a/286n
+[  14.0s | phase1_blast # 24] evals=   0.58B ( 0.04 B/s) hits=108962556 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/51n R48:24a/186n R64:37a/286n
+[  17.6s | phase1_blast # 30] evals=   0.73B ( 0.04 B/s) hits=137800635 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/51n R48:23a/181n R64:37a/286n
+[  21.2s | phase1_blast # 36] evals=   0.88B ( 0.04 B/s) hits=166634766 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/50n R48:23a/181n R64:37a/286n
+[  24.8s | phase1_blast # 42] evals=   1.03B ( 0.04 B/s) hits=195467403 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/41n R40:13a/48n R48:23a/181n R64:37a/286n
+[  28.5s | phase1_blast # 48] evals=   1.18B ( 0.04 B/s) hits=224316357 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/41n R40:13a/48n R48:23a/181n R64:37a/286n
+[  32.1s | phase1_blast # 54] evals=   1.33B ( 0.04 B/s) hits=253153067 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:12a/48n R48:23a/181n R64:37a/286n
+[  35.7s | phase1_blast # 60] evals=   1.49B ( 0.04 B/s) hits=281988496 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  39.4s | phase1_blast # 66] evals=   1.64B ( 0.04 B/s) hits=310817023 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  43.0s | phase1_blast # 72] evals=   1.79B ( 0.04 B/s) hits=339654713 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  46.7s | phase1_blast # 78] evals=   1.94B ( 0.04 B/s) hits=368483444 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  50.3s | phase1_blast # 84] evals=   2.09B ( 0.04 B/s) hits=397316329 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  54.0s | phase1_blast # 90] evals=   2.24B ( 0.04 B/s) hits=426148091 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  57.6s | phase1_blast # 96] evals=   2.39B ( 0.04 B/s) hits=454980363 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  61.3s | phase1_blast #102] evals=   2.54B ( 0.04 B/s) hits=483820717 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  64.9s | phase1_blast #108] evals=   2.69B ( 0.04 B/s) hits=512648149 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  68.5s | phase1_blast #114] evals=   2.84B ( 0.04 B/s) hits=541480462 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  72.2s | phase1_blast #120] evals=   3.00B ( 0.04 B/s) hits=570316324 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  75.8s | phase1_blast #126] evals=   3.15B ( 0.04 B/s) hits=599151978 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  79.5s | phase1_blast #132] evals=   3.30B ( 0.04 B/s) hits=627993284 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  83.1s | phase1_blast #138] evals=   3.45B ( 0.04 B/s) hits=656827285 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  86.8s | phase1_blast #144] evals=   3.60B ( 0.04 B/s) hits=685665699 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  90.4s | phase1_blast #150] evals=   3.75B ( 0.04 B/s) hits=714502616 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[  94.1s | phase1_blast #156] evals=   3.90B ( 0.04 B/s) hits=743339969 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[  97.7s | phase1_blast #162] evals=   4.05B ( 0.04 B/s) hits=772177442 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[ 101.4s | phase1_blast #168] evals=   4.20B ( 0.04 B/s) hits=801008773 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[ 105.0s | phase1_blast #174] evals=   4.35B ( 0.04 B/s) hits=829834014 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[ 108.7s | phase1_blast #180] evals=   4.51B ( 0.04 B/s) hits=858661321 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:23a/181n R64:37a/286n
+[ 112.4s | phase1_blast #186] evals=   4.66B ( 0.04 B/s) hits=887495948 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:22a/174n R64:37a/286n
+[ 116.0s | phase1_blast #192] evals=   4.81B ( 0.04 B/s) hits=916330304 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:22a/174n R64:37a/286n
+[ 119.7s | phase1_blast #198] evals=   4.96B ( 0.04 B/s) hits=945158621 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:22a/174n R64:37a/286n
+[ 123.3s | phase1_blast #204] evals=   5.11B ( 0.04 B/s) hits=973993731 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:22a/174n R64:37a/283n
+[ 126.1s | phase1_done  #208] evals=   5.21B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/38n R40:13a/45n R48:22a/174n R64:37a/283n
+[GPU-BLAST] Phase 1 Complete: 5.21 Billion 64R schedules in 126.09s (0.04 B 64R-sched/s!)
+[GPU-BLAST] === PHASE 2: 6-ISLAND EVO/SA/CARRY-OPT (65,536 elites, 524,288 threads, target 125.9s) ===
+[ 126.3s | phase2_evo   #  1] evals=   5.21B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/5n R32:6a/10n R39:12a/34n R40:13a/38n R48:22a/174n R64:40a/380n
+[ 138.4s | phase2_evo   # 80] evals=   5.55B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/5n R32:6a/10n R39:12a/30n R40:13a/38n R48:22a/174n R64:40a/367n
+[ 143.5s | phase2_evo   #160] evals=   5.88B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/5n R32:6a/10n R39:12a/30n R40:13a/38n R48:22a/174n R64:40a/367n
+[ 146.7s | phase2_evo   #240] evals=   6.22B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/5n R32:6a/10n R39:12a/30n R40:13a/38n R48:22a/174n R64:40a/367n
+[ 149.5s | phase2_evo   #320] evals=   6.55B ( 0.04 B/s) hits=996015381 filled=49/49 | R20:5a/5n R32:6a/10n R39:12a/30n R40:13a/38n R48:22a/174n R64:40a/367n

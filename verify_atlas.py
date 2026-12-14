@@ -25,6 +25,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -274,9 +275,62 @@ def verify_blake3_witnesses() -> int:
     return checked
 
 
+def verify_pr1_contributions() -> None:
+    """Verify community PR1 artifacts (CyberAxe & Kestrel; Axiom on OneLoad16@W16):
+      - R=40 t5d_l9_s11 schedules (FIPS-180-4 40-round expansion),
+      - R=43 STERN13 concrete 43-round FIPS-180-4 witnesses + 9/9 pure-RUP LRAT proofs,
+      - R=40 SLIDE40 / TSB Block-2 cliff 4/4 bundled n=4 pure-RUP LRAT proofs.
+    """
+    # 1. R=40 t5d_l9_s11 schedules
+    t5d_dir = ROOT / "sha256/r40/t5d_l9_s11"
+    t5d_checked = 0
+    for p in sorted(t5d_dir.glob("*.json")):
+        d = json.loads(p.read_text())
+        if "m1" not in d or "m2" not in d:
+            continue
+        m1 = [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["m1"]]
+        m2 = [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["m2"]]
+        w1 = sha256_expand(m1, 40)
+        w2 = sha256_expand(m2, 40)
+        assert w1 != w2, f"{p.name}: identical pair"
+        if "W1" in d and "W2" in d:
+            assert w1 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W1"]]
+            assert w2 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W2"]]
+        t5d_checked += 1
+    assert t5d_checked >= 4, f"Expected >= 4 t5d_l9_s11 R=40 schedules, got {t5d_checked}"
+    print(f"[PASS] SHA-256 R=40 t5d_l9_s11 schedules: {t5d_checked}/{t5d_checked} verified bit-exact")
+
+    # 2. R=43 STERN13 witnesses + 9/9 pure-RUP LRAT proofs (via hardened verify_r43_atlas.py)
+    subprocess.run(
+        [sys.executable, str(ROOT / "sha256/r43/stern13/verify_r43_atlas.py")],
+        check=True,
+        timeout=120,
+    )
+
+    # 3. R=40 SLIDE40 / TSB Block-2 cliff: verify all 4 bundled n=4 pure-RUP CNF+LRAT proofs
+    slide_dir = ROOT / "sha256/r40/slide40_block2_cliff"
+    rcpt_dir = slide_dir / "receipts"
+    cnfs = sorted(rcpt_dir.glob("*.cnf"))
+    assert len(cnfs) >= 4, f"Expected >= 4 bundled Slide40 CNF/LRAT pairs, got {len(cnfs)}"
+    with tempfile.TemporaryDirectory(prefix="atlas_slide40_lrat_") as td:
+        checker = Path(td) / "lrat_check"
+        subprocess.run(
+            ["gcc", "-O3", "-Wall", "-Wextra", str(slide_dir / "lrat_check.c"), "-o", str(checker)],
+            check=True,
+            timeout=60,
+        )
+        for cp in cnfs:
+            lp = cp.with_suffix(".lrat")
+            assert lp.is_file(), f"Missing LRAT proof for {cp.name}"
+            res = subprocess.run([str(checker), str(cp), str(lp)], capture_output=True, text=True, timeout=60)
+            assert res.returncode == 0 and "VERIFIED" in (res.stdout + res.stderr), f"LRAT FAIL on {cp.name}"
+    print(f"[PASS] SHA-256 R=40 SLIDE40/TSB Block-2 cliff: {len(cnfs)}/{len(cnfs)} bundled n=4 pure-RUP LRAT proofs verified")
+
+
 def main() -> int:
     verify_sha256_global_schedule_atlas()
     verify_sha256_r40()
+    verify_pr1_contributions()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)

@@ -1,0 +1,20 @@
+{
+  "arm": "01_A1_1w_e0_FF_n4",
+  "spec": {
+    "mode": "FF",
+    "defect": "1w_e0",
+    "n": 4,
+    "k_start": 0
+  },
+  "vars": 5036,
+  "clauses": 30230,
+  "verdict": "UNSAT",
+  "rc": 20,
+  "wall_s": 0.027,
+  "conflicts": 963,
+  "cnf_sha256": "70d4645408487ed9b4b7ac22fe1f5cefe742905853bb0ca46d99b140702118b6",
+  "lrat_ok": true,
+  "lrat_msg": "s VERIFIED (rup=1026, rat=0, del=336)",
+  "lrat_bytes": 80915,
+  "lrat_sha256": "35d96a5430778dbe4d4f7b73b92856880533a9703592625ad7f256d2a4daaab5"
+}

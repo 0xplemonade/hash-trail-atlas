@@ -1,0 +1,92 @@
+[
+  {
+    "tag": "r43_tz16_unsat",
+    "st": "UNSAT",
+    "dt": 0.004,
+    "nv": 181,
+    "ncl": 865,
+    "lrat_ok": true,
+    "steps": 196,
+    "bytes": 6454
+  },
+  {
+    "tag": "r43_lz16_unsat",
+    "st": "UNSAT",
+    "dt": 0.003,
+    "nv": 181,
+    "ncl": 865,
+    "lrat_ok": true,
+    "steps": 155,
+    "bytes": 4745
+  },
+  {
+    "tag": "r43_minW6_unsat",
+    "st": "UNSAT",
+    "dt": 0.021,
+    "nv": 439,
+    "ncl": 1401,
+    "lrat_ok": true,
+    "steps": 3524,
+    "bytes": 435831
+  },
+  {
+    "tag": "r43_minD12_unsat",
+    "st": "UNSAT",
+    "dt": 0.007,
+    "nv": 709,
+    "ncl": 1936,
+    "lrat_ok": true,
+    "steps": 1056,
+    "bytes": 90658
+  },
+  {
+    "tag": "r43_p16_le2_unsat",
+    "st": "UNSAT",
+    "dt": 0.005,
+    "nv": 235,
+    "ncl": 981,
+    "lrat_ok": true,
+    "steps": 206,
+    "bytes": 9951
+  },
+  {
+    "tag": "r43_lz15_tz14_unsat",
+    "st": "UNSAT",
+    "dt": 0.003,
+    "nv": 181,
+    "ncl": 878,
+    "lrat_ok": true,
+    "steps": 159,
+    "bytes": 4868
+  },
+  {
+    "tag": "r43_p16_3_tz14_unsat",
+    "st": "UNSAT",
+    "dt": 0.002,
+    "nv": 262,
+    "ncl": 1048,
+    "lrat_ok": true,
+    "steps": 180,
+    "bytes": 6199
+  },
+  {
+    "tag": "r43_p16_3_unique_not_STERN13",
+    "st": "UNSAT",
+    "dt": 0.003,
+    "nv": 262,
+    "ncl": 1048,
+    "lrat_ok": true,
+    "steps": 152,
+    "bytes": 5561
+  },
+  {
+    "tag": "r43_gap16_fs_unsat",
+    "st": "UNSAT",
+    "dt": 0.003,
+    "nv": 209,
+    "ncl": 1282,
+    "lrat_ok": true,
+    "steps": 45,
+    "bytes": 4172
+  }
+]

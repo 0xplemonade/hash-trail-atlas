@@ -1,0 +1,19 @@
+{
+  "arm": "21_D6_2w_e0e4_FF_n8",
+  "spec": {
+    "mode": "FF",
+    "defect": "2w_e0e4",
+    "n": 8,
+    "k_start": 0
+  },
+  "vars": 9820,
+  "clauses": 59962,
+  "verdict": "SAT",
+  "rc": 10,
+  "wall_s": 0.032,
+  "conflicts": -1,
+  "cnf_sha256": "1967c7ae4a170c1752a9441b0aa4ed115184ea9d25dae1cccdad08cdc46de2f1",
+  "fips_ok": true,
+  "active_w_count": 5,
+  "active_w_hw": 63
+}

@@ -1,0 +1,19 @@
+{
+  "arm": "17_A5_1w_e0_FF_n8",
+  "spec": {
+    "mode": "FF",
+    "defect": "1w_e0",
+    "n": 8,
+    "k_start": 0
+  },
+  "vars": 9820,
+  "clauses": 59962,
+  "verdict": "SAT",
+  "rc": 10,
+  "wall_s": 0.04,
+  "conflicts": -1,
+  "cnf_sha256": "d22531a313a62d3613e676f215aa6266957e17f53758fff5de3c28fedea6ce09",
+  "fips_ok": true,
+  "active_w_count": 7,
+  "active_w_hw": 74
+}

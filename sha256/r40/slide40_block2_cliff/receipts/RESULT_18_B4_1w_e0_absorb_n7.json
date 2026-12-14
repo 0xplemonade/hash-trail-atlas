@@ -1,0 +1,20 @@
+{
+  "arm": "18_B4_1w_e0_absorb_n7",
+  "spec": {
+    "mode": "absorb",
+    "defect": "1w_e0",
+    "n": 7,
+    "k_start": 0
+  },
+  "vars": 8622,
+  "clauses": 52522,
+  "verdict": "UNSAT",
+  "rc": 20,
+  "wall_s": 0.773,
+  "conflicts": 66921,
+  "cnf_sha256": "ba6fd3e0f8aff3c0b9c3650d1a03fc893df92a5ad0cdd6256e2eaf6ad9529cda",
+  "lrat_ok": true,
+  "lrat_msg": "s VERIFIED (rup=114010, rat=0, del=143666)",
+  "lrat_bytes": 17086495,
+  "lrat_sha256": "405192363fbbff1a1bc0ea5063f770d8846b8de9b6e8292251b786cf7b99e70c"
+}

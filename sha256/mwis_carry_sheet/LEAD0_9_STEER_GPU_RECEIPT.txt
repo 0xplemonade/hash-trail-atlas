@@ -1,0 +1,75 @@
+=== SHADOW RTX 5070 HR8 CAUSAL STEER + BLASTER HARVEST (2026-12-14T23:20:10Z) ===
+LEAD0_9_CAUSAL_STEER N=67108864 EXACT_S9_INVARIANT=67108864 (100%=1) W16_MATCH16=1019 (exp=1024) W16_MATCH20=45 (exp=64)
+CRAM_VERDICT_MODE=strict
+CRAM_VERDICT=DONE
+--- Inspecting sha256_schedule_blaster source usage & harvesting 45s JSON ---
+150:static constexpr int NUM_NICHES = 4;                   // 0:min_act_qt, 1:min_naf_qt, 2:stdiv_ft, 3:global_sparse
+154:// Dedicated Standard-IV (qf, qt) bucket slots:
+155://   R=38: qf in {7,8,9} x qt in {10,11,12} -> 9 slots  [392..400]
+156://   R=39: qf in {8,9,10} x qt in {10,11,12} -> 9 slots [401..409]
+157://   R=40: qf in {9,10,11,12} x qt in {8,9,10,11} -> 16 slots [410..425]
+158://   R=41..48: 8 rounds x qt in {8,9,10,11} -> 32 slots [426..457]
+170:    uint32_t qf;
+171:    uint32_t qt;
+184:__device__ __forceinline__ void get_round_reqs(int R, int &qf_min, int &qt_min, int &qf_std, int &qt_std) {
+186:        qf_min = (R >= 17) ? 1 : 0; qt_min = 6;
+187:        qf_std = max(1, R - 15);    qt_std = 6;
+189:        qf_min = 3; qt_min = 6;
+190:        qf_std = 4; qt_std = 6;
+192:        qf_min = 4; qt_min = 7;
+193:        qf_std = 5; qt_std = 7;
+195:        qf_min = 4; qt_min = 8;
+196:        qf_std = 6; qt_std = 8;
+198:        qf_min = 6; qt_min = 9;
+199:        qf_std = 7; qt_std = 10;
+201:        qf_min = 7; qt_min = 10;
+202:        qf_std = 7; qt_std = 11;
+204:        qf_min = 7; qt_min = 10;
+205:        qf_std = 8; qt_std = 10;
+207:        qf_min = 8; qt_min = 8;
+208:        qf_std = 9; qt_std = 8;
+210:        // Beyond-40 moonshots: Niche 0/1 hunt sparsest qt >= 8..15 quiet-tail schedules;
+211:        // Niche 2 (stdiv_ft) hunts highest (qf + qt) with qf >= 4, qt >= 8!
+212:        qf_min = 0; qt_min = 8;
+213:        qf_std = 4; qt_std = 8;
+215:        // Full 49..64 SHA-256: Niche 0/1 hunt sparsest qt >= 8..15 quiet-tail schedules;
+217:        qf_min = 0; qt_min = 8;
+218:        qf_std = 2; qt_std = 8;
+224:    uint32_t R, uint32_t qf, uint32_t qt, uint32_t act_words,
+242:                slots[idx].qf = qf;
+243:                slots[idx].qt = qt;
+311:        int qf_min, qt_min, qf_std, qt_std;
+312:        get_round_reqs(R, qf_min, qt_min, qf_std, qt_std);
+329:            int qf = first;
+330:            int qt = (R - 1) - last;
+342:                            | (uint64_t)(64 - min(64, qt + qf));
+[GPU-BLAST] GPU: NVIDIA GeForce RTX 5070 | SM 12.0 | SMs=48 | VRAM Free=11016.0 / 12226.6 MiB | Budget=280.0s
+[GPU-BLAST] Loaded 0 seed records from 45
+[GPU-BLAST] Allocated GPU context + buffers: 12.0 MiB (free remaining: 11004.0 MiB)
+[GPU-BLAST] === PHASE 1: OUTWARD BIDIRECTIONAL BLAST (grid=1536 x 256, 64 iters/thr, target 126.0s) ===
+[   0.0s | phase1_blast #  1] evals=   0.00B ( 0.03 B/s) hits=226185 filled=49/49 | R20:3a/3n R32:10a/24n R39:17a/84n R40:18a/94n R48:26a/248n R64:42a/339n
+[   0.7s | phase1_blast #  2] evals=   0.03B ( 0.04 B/s) hits=4629709 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/53n R48:26a/248n R64:37a/286n
+[   3.1s | phase1_blast #  6] evals=   0.13B ( 0.04 B/s) hits=22459407 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/52n R48:24a/188n R64:37a/286n
+[   6.7s | phase1_blast # 12] evals=   0.28B ( 0.04 B/s) hits=51287651 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/44n R40:13a/52n R48:24a/186n R64:37a/286n
+[  10.4s | phase1_blast # 18] evals=   0.43B ( 0.04 B/s) hits=80131571 filled=49/49 | R20:3a/3n R32:6a/12n R39:12a/42n R40:13a/51n R48:24a/186n R64:37a/286n
+[  14.0s | phase1_blast # 24] evals=   0.58B ( 0.04 B/s) hits=108962556 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/51n R48:24a/186n R64:37a/286n
+[  17.6s | phase1_blast # 30] evals=   0.73B ( 0.04 B/s) hits=137800635 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/51n R48:23a/181n R64:37a/286n
+[  21.3s | phase1_blast # 36] evals=   0.88B ( 0.04 B/s) hits=166634766 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/42n R40:13a/50n R48:23a/181n R64:37a/286n
+[  24.9s | phase1_blast # 42] evals=   1.03B ( 0.04 B/s) hits=195467403 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/41n R40:13a/48n R48:23a/181n R64:37a/286n
+[  28.6s | phase1_blast # 48] evals=   1.18B ( 0.04 B/s) hits=224316357 filled=49/49 | R20:3a/3n R32:6a/11n R39:12a/41n R40:13a/48n R48:23a/181n R64:37a/286n
+[  32.2s | phase1_blast # 54] evals=   1.33B ( 0.04 B/s) hits=253153067 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:12a/48n R48:23a/181n R64:37a/286n
+[  35.9s | phase1_blast # 60] evals=   1.49B ( 0.04 B/s) hits=281988496 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  39.5s | phase1_blast # 66] evals=   1.64B ( 0.04 B/s) hits=310817023 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  43.2s | phase1_blast # 72] evals=   1.79B ( 0.04 B/s) hits=339654713 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  46.8s | phase1_blast # 78] evals=   1.94B ( 0.04 B/s) hits=368483444 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  50.5s | phase1_blast # 84] evals=   2.09B ( 0.04 B/s) hits=397316329 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  54.1s | phase1_blast # 90] evals=   2.24B ( 0.04 B/s) hits=426148091 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  57.8s | phase1_blast # 96] evals=   2.39B ( 0.04 B/s) hits=454980363 filled=49/49 | R20:3a/3n R32:6a/11n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  61.5s | phase1_blast #102] evals=   2.54B ( 0.04 B/s) hits=483820717 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  65.2s | phase1_blast #108] evals=   2.69B ( 0.04 B/s) hits=512648149 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  68.8s | phase1_blast #114] evals=   2.84B ( 0.04 B/s) hits=541480462 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  72.5s | phase1_blast #120] evals=   3.00B ( 0.04 B/s) hits=570316324 filled=49/49 | R20:3a/3n R32:6a/10n R39:11a/40n R40:13a/45n R48:23a/181n R64:37a/286n
+[  76.1s | phase1_blast #126] evals=   3.15B ( 0.04 B/s) hits=599151978 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  79.8s | phase1_blast #132] evals=   3.30B ( 0.04 B/s) hits=627993284 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  83.4s | phase1_blast #138] evals=   3.45B ( 0.04 B/s) hits=656827285 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n
+[  87.1s | phase1_blast #144] evals=   3.60B ( 0.04 B/s) hits=685665699 filled=49/49 | R20:5a/8n R32:6a/10n R39:12a/39n R40:13a/45n R48:23a/181n R64:37a/286n

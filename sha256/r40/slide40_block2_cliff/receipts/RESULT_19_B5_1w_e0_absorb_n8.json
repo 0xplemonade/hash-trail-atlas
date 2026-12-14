@@ -1,0 +1,19 @@
+{
+  "arm": "19_B5_1w_e0_absorb_n8",
+  "spec": {
+    "mode": "absorb",
+    "defect": "1w_e0",
+    "n": 8,
+    "k_start": 0
+  },
+  "vars": 9820,
+  "clauses": 59962,
+  "verdict": "SAT",
+  "rc": 10,
+  "wall_s": 0.035,
+  "conflicts": -1,
+  "cnf_sha256": "4b2706c6e9eec727eea6a6da98fa273005ab47a36853334f5aa2b05c93cd9f7e",
+  "fips_ok": true,
+  "active_w_count": 6,
+  "active_w_hw": 63
+}
