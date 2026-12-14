@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Independent Verification (158 SHA-256 Schedules + SFS & BLAKE3 Witnesses)
+    name: Independent Verification (167 SHA-256 Schedules R=16..64 + R=40 Quotient/Witnesses + SFS & BLAKE3)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,79 @@
+{
+  "name": "full40r_8R_W83",
+  "kind": "full40r_schedule_partial_window",
+  "schedule_rounds": 40,
+  "window_lo": 9,
+  "window_hi": 16,
+  "active_rounds": 8,
+  "cv": [
+    "1b51a04b",
+    "368cacb2",
+    "acf109f9",
+    "e757bc36",
+    "a9769063",
+    "da49bdf0",
+    "f2790253",
+    "bcc2c6b1"
+  ],
+  "left16": [
+    "13978e82",
+    "e12c3dd5",
+    "a453ffa9",
+    "01049187",
+    "03022ec7",
+    "b60e2c41",
+    "52fb28fc",
+    "1ab29f77",
+    "5130e3aa",
+    "78e0f440",
+    "5ff0b0c0",
+    "5ab4fffa",
+    "2e2bcd76",
+    "7c2a8432",
+    "6854b083",
+    "48b40ebf"
+  ],
+  "right16": [
+    "13978e82",
+    "e12c3dd5",
+    "a453ffa9",
+    "01049187",
+    "03022ec7",
+    "b60e2c41",
+    "52fb28fc",
+    "1ab29f77",
+    "5130e3aa",
+    "78e0f4d0",
+    "8014b0cd",
+    "5ab5006a",
+    "ae1c3480",
+    "7bd08432",
+    "65d4b084",
+    "48b40ebf"
+  ],
+  "active_words_40r": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    17,
+    18,
+    19,
+    25,
+    27,
+    28
+  ],
+  "total_xor_weight_40r": 83,
+  "equal_A_in_window": [
+    11,
+    12,
+    14,
+    15,
+    16
+  ],
+  "equal_E_in_window": [
+    16
+  ]
+}

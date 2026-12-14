@@ -1,0 +1,175 @@
+{
+  "slot_id": 196,
+  "label": "R40_stdiv_ft_overall",
+  "R": 40,
+  "qf": 9,
+  "qt": 11,
+  "act_words": 11,
+  "tot_naf": 55,
+  "tot_xor": 92,
+  "tot_rough": 92,
+  "tail8_naf": 3,
+  "max_zrun": 11,
+  "origin_id": 4,
+  "origin": "phase2_incumbent_carry_opt",
+  "best_key": 18027607427669003,
+  "left16": [
+    "c869c80f",
+    "eb48ce7f",
+    "5d54cd2e",
+    "2a0938a3",
+    "42bb51dc",
+    "d2a27048",
+    "2ce4a7e4",
+    "7bc4ea86",
+    "8acf7e51",
+    "53ce3618",
+    "7c187218",
+    "fb8f9991",
+    "7a3dcf61",
+    "2bb74180",
+    "b5f532a4",
+    "33056c92"
+  ],
+  "right16": [
+    "c869c80f",
+    "eb48ce7f",
+    "5d54cd2e",
+    "2a0938a3",
+    "42bb51dc",
+    "d2a27048",
+    "2ce4a7e4",
+    "7bc4ea86",
+    "8acf7e51",
+    "53c86698",
+    "0ff83788",
+    "038f95d1",
+    "9e6309b3",
+    "332d247f",
+    "c9f532ac",
+    "33056c92"
+  ],
+  "python_verified": true,
+  "first": 9,
+  "last": 28,
+  "span": 20,
+  "tail8_xor": 3,
+  "max_zrun_exact": 11,
+  "carry_bloat_xor_minus_naf": 37,
+  "gf2_xor_residual_bits": 145,
+  "is_non_gf2_modular": true,
+  "support": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    17,
+    18,
+    19,
+    25,
+    28
+  ],
+  "fprobe": {
+    "F_first": 15.68,
+    "F_first2": 37.68,
+    "F_k4_in_10_11": 44.0,
+    "BrW": 28.97,
+    "G_t": 9.48,
+    "words": {
+      "9": {
+        "xor_hw": 5,
+        "naf": 5,
+        "rough": 8,
+        "F_s0": 15.68,
+        "G_s1": 15.3,
+        "BOTH": 22.0
+      },
+      "10": {
+        "xor_hw": 13,
+        "naf": 9,
+        "rough": 12,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "11": {
+        "xor_hw": 8,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "12": {
+        "xor_hw": 17,
+        "naf": 11,
+        "rough": 18,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "13": {
+        "xor_hw": 18,
+        "naf": 8,
+        "rough": 14,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "14": {
+        "xor_hw": 6,
+        "naf": 3,
+        "rough": 4,
+        "F_s0": 22.0,
+        "G_s1": 12.96,
+        "BOTH": 22.0
+      },
+      "17": {
+        "xor_hw": 13,
+        "naf": 9,
+        "rough": 16,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "18": {
+        "xor_hw": 8,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 22.0,
+        "G_s1": 19.0,
+        "BOTH": 22.0
+      },
+      "19": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 3.89,
+        "BOTH": 6.97
+      },
+      "25": {
+        "xor_hw": 2,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 6.71,
+        "G_s1": 5.59,
+        "BOTH": 10.91
+      },
+      "28": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 3.89,
+        "BOTH": 6.98
+      }
+    },
+    "front_base": 10.0,
+    "F_in_r40": 15.68,
+    "TOT_LB": 126.53,
+    "TOT_LB_plus_step28": 126.53
+  }
+}

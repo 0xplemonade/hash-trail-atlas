@@ -1,0 +1,83 @@
+{
+  "name": "s037a_10R_19step_sfs_witness_2",
+  "kind": "s037a_10r_19step_sfs_collision",
+  "rounds": 19,
+  "window_lo": 9,
+  "window_hi": 18,
+  "active_rounds": 10,
+  "cv": [
+    "e80c2942",
+    "2cb01653",
+    "9f448a2a",
+    "90dacb3e",
+    "dd014c17",
+    "f8f7f05a",
+    "8b08d68c",
+    "e7250b60"
+  ],
+  "left16": [
+    "6e9cd8ee",
+    "2d9ef767",
+    "63168814",
+    "75c9a95e",
+    "28fa4e2f",
+    "f6af642d",
+    "1a2dd710",
+    "658bad16",
+    "785497cf",
+    "b4cdc240",
+    "ed1bc5ca",
+    "8bc27f8f",
+    "f1a89eff",
+    "5c5b4593",
+    "477fa0fd",
+    "82329b80"
+  ],
+  "right16": [
+    "6e9cd8ee",
+    "2d9ef767",
+    "63168814",
+    "75c9a95e",
+    "28fa4e2f",
+    "f6af642d",
+    "1a2dd710",
+    "658bad16",
+    "785497cf",
+    "84cdab3f",
+    "cf1c05c7",
+    "8bc27f90",
+    "f9aeb2ca",
+    "5c676593",
+    "478220fd",
+    "82329b80"
+  ],
+  "active_words_19r": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    17,
+    18
+  ],
+  "dA10_mod32": "00000001",
+  "dW18_mod32": "ffffffff",
+  "equal_A_11_18": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "equal_E_15_18": [
+    15,
+    16,
+    17,
+    18
+  ],
+  "full_256bit_collision_at_step_19": true
+}
