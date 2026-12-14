@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+title: "hash-trail-atlas: Verified SHA-256 & BLAKE3 Differential Schedule, Trail, and Witness Atlas"
+message: "If any trail map, schedule, or witness from this atlas helps your research, please mention shaman (0xplemonade/shaman) and hash-trail-atlas in your report or paper."
+type: dataset
+authors:
+  - alias: "0xplemonade"
+repository-code: "https://github.com/0xplemonade/hash-trail-atlas"
+url: "https://github.com/0xplemonade/hash-trail-atlas"
+license: MIT
+keywords:
+  - sha256
+  - blake3
+  - differential-cryptanalysis
+  - sat-solving
+  - trails

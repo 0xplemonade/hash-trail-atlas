@@ -1,0 +1,2 @@
+char 1 objective 683 (A=222 E=321 W=140): UNSATISFIABLE cpu 0.5 s conflicts 1 replay verdict None
+done

@@ -1,0 +1,8 @@
+char 1 objective 184 (A=50 E=134 W=96): UNSATISFIABLE shaman cpu 0.5 s, conflicts 0, replay verdict None, check wall 1.7 s
+char 2 objective 182 (A=49 E=133 W=94): UNSATISFIABLE shaman cpu 0.5 s, conflicts 0, replay verdict None, check wall 1.8 s
+char 3 objective 180 (A=47 E=133 W=95): UNSATISFIABLE shaman cpu 0.5 s, conflicts 0, replay verdict None, check wall 1.8 s
+char 4 objective 174 (A=54 E=120 W=94): UNSATISFIABLE shaman cpu 0.5 s, conflicts 0, replay verdict None, check wall 1.8 s
+char 5 objective 112 (A=45 E=67 W=80): UNSATISFIABLE shaman cpu 0.5 s, conflicts 57, replay verdict None, check wall 1.6 s
+char 6 objective 110 (A=37 E=73 W=93): UNSATISFIABLE shaman cpu 0.6 s, conflicts 81, replay verdict None, check wall 2.4 s
+char 7 objective 108 (A=37 E=71 W=85): UNSATISFIABLE shaman cpu 0.5 s, conflicts 63, replay verdict None, check wall 2.1 s
+done

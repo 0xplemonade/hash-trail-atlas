@@ -1,0 +1,207 @@
+{
+  "slot_id": 238,
+  "label": "R45_global_sparse_overall",
+  "R": 45,
+  "qf": 0,
+  "qt": 0,
+  "act_words": 15,
+  "tot_naf": 47,
+  "tot_xor": 82,
+  "tot_rough": 78,
+  "tail8_naf": 18,
+  "max_zrun": 12,
+  "origin_id": 4,
+  "origin": "phase2_incumbent_carry_opt",
+  "best_key": 3308362112454208,
+  "left16": [
+    "921c4345",
+    "bc1c5da2",
+    "dc4993c5",
+    "f6263047",
+    "cacc5951",
+    "ac7ec9a1",
+    "f485da3b",
+    "70c92ba7",
+    "4beb01a4",
+    "f870fe47",
+    "08d86318",
+    "d803c8a2",
+    "186ba6f3",
+    "4000edde",
+    "6501f2d2",
+    "e41edfe8"
+  ],
+  "right16": [
+    "621e3fc3",
+    "bc1c5daa",
+    "dc4993c5",
+    "f6263047",
+    "cacc5951",
+    "ac7ec9a1",
+    "f485da3b",
+    "70c92ba7",
+    "4beb01a4",
+    "f870fe47",
+    "08d86310",
+    "c801c8a3",
+    "186ba6fb",
+    "7ffc945d",
+    "64fcf2d2",
+    "e41edfe8"
+  ],
+  "python_verified": true,
+  "first": 0,
+  "last": 44,
+  "span": 45,
+  "tail8_xor": 28,
+  "max_zrun_exact": 12,
+  "carry_bloat_xor_minus_naf": 35,
+  "gf2_xor_residual_bits": 85,
+  "is_non_gf2_modular": true,
+  "support": [
+    0,
+    1,
+    10,
+    11,
+    12,
+    13,
+    14,
+    18,
+    19,
+    26,
+    28,
+    41,
+    42,
+    43,
+    44
+  ],
+  "fprobe": {
+    "F_first": 19.0,
+    "F_first2": 22.92,
+    "F_k4_in_10_11": 7.88,
+    "BrW": 36.72,
+    "G_t": 26.02,
+    "words": {
+      "0": {
+        "xor_hw": 13,
+        "naf": 6,
+        "rough": 10,
+        "F_s0": 19.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "1": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.92,
+        "G_s1": 2.75,
+        "BOTH": 5.98
+      },
+      "10": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 2.75,
+        "BOTH": 5.95
+      },
+      "11": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 3.99,
+        "G_s1": 10.67,
+        "BOTH": 12.13
+      },
+      "12": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.83,
+        "BOTH": 5.98
+      },
+      "13": {
+        "xor_hw": 20,
+        "naf": 8,
+        "rough": 8,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "14": {
+        "xor_hw": 8,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 22.0,
+        "G_s1": 16.68,
+        "BOTH": 22.0
+      },
+      "18": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 4.01,
+        "G_s1": 10.53,
+        "BOTH": 11.97
+      },
+      "19": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.75,
+        "BOTH": 5.97
+      },
+      "26": {
+        "xor_hw": 2,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 6.96,
+        "G_s1": 7.01,
+        "BOTH": 12.83
+      },
+      "28": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 2.75,
+        "BOTH": 5.96
+      },
+      "41": {
+        "xor_hw": 8,
+        "naf": 5,
+        "rough": 10,
+        "F_s0": 15.42,
+        "G_s1": 19.0,
+        "BOTH": 22.0
+      },
+      "42": {
+        "xor_hw": 2,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 6.95,
+        "G_s1": 7.02,
+        "BOTH": 13.17
+      },
+      "43": {
+        "xor_hw": 9,
+        "naf": 7,
+        "rough": 8,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "44": {
+        "xor_hw": 9,
+        "naf": 4,
+        "rough": 8,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      }
+    }
+  }
+}

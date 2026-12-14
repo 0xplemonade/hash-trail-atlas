@@ -1,0 +1,9 @@
+char 1 objective 184 (A=47 E=68 W=69): UNSATISFIABLE cpu 0.5 s conflicts 214 replay verdict None
+char 2 objective 180 (A=47 E=68 W=65): UNSATISFIABLE cpu 0.5 s conflicts 214 replay verdict None
+char 3 objective 176 (A=47 E=65 W=64): UNSATISFIABLE cpu 0.5 s conflicts 36 replay verdict None
+char 4 objective 172 (A=48 E=64 W=60): UNSATISFIABLE cpu 0.5 s conflicts 144 replay verdict None
+char 5 objective 168 (A=46 E=64 W=58): UNSATISFIABLE cpu 0.6 s conflicts 360 replay verdict None
+char 6 objective 164 (A=42 E=65 W=57): UNSATISFIABLE cpu 0.5 s conflicts 229 replay verdict None
+char 7 objective 160 (A=37 E=61 W=62): UNSATISFIABLE cpu 0.5 s conflicts 247 replay verdict None
+char 8 objective 156 (A=34 E=58 W=64): UNSATISFIABLE cpu 1.2 s conflicts 1506 replay verdict None
+done

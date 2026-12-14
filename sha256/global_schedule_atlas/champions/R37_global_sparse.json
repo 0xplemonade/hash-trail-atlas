@@ -1,0 +1,144 @@
+{
+  "slot_id": 174,
+  "label": "R37_global_sparse_overall",
+  "R": 37,
+  "qf": 1,
+  "qt": 1,
+  "act_words": 8,
+  "tot_naf": 17,
+  "tot_xor": 26,
+  "tot_rough": 28,
+  "tail8_naf": 8,
+  "max_zrun": 13,
+  "origin_id": 1,
+  "origin": "phase1_cancel_blast",
+  "best_key": 1196818515893310,
+  "left16": [
+    "57006d55",
+    "58968a79",
+    "a79a2833",
+    "3efc2499",
+    "314dff88",
+    "40d94f7d",
+    "003422d0",
+    "7587af84",
+    "3d00c44a",
+    "2de44681",
+    "e18d03f7",
+    "45f0cbac",
+    "02b21868",
+    "11277168",
+    "6b9dd182",
+    "dc0813f3"
+  ],
+  "right16": [
+    "57006d55",
+    "d8968a79",
+    "a79a2833",
+    "3edc7499",
+    "314dff88",
+    "40d94f7d",
+    "003422d0",
+    "7587af84",
+    "bd00c44a",
+    "2de44681",
+    "e18d03f7",
+    "45f0cbac",
+    "02b21868",
+    "11277168",
+    "6b9dd182",
+    "dc0813f3"
+  ],
+  "python_verified": true,
+  "first": 1,
+  "last": 35,
+  "span": 35,
+  "tail8_xor": 17,
+  "max_zrun_exact": 13,
+  "carry_bloat_xor_minus_naf": 9,
+  "gf2_xor_residual_bits": 23,
+  "is_non_gf2_modular": true,
+  "support": [
+    1,
+    3,
+    8,
+    16,
+    17,
+    31,
+    33,
+    35
+  ],
+  "fprobe": {
+    "F_first": 3.0,
+    "F_first2": 3.0,
+    "F_k4_in_10_11": 0.0,
+    "BrW": 21.2,
+    "G_t": 27.92,
+    "words": {
+      "1": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.0,
+        "G_s1": 3.0,
+        "BOTH": 6.0
+      },
+      "3": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 11.62,
+        "G_s1": 5.99,
+        "BOTH": 14.91
+      },
+      "8": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 2.99,
+        "G_s1": 3.0,
+        "BOTH": 6.0
+      },
+      "16": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 5.98,
+        "G_s1": 11.62,
+        "BOTH": 15.19
+      },
+      "17": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 2.99,
+        "G_s1": 3.0,
+        "BOTH": 6.0
+      },
+      "31": {
+        "xor_hw": 10,
+        "naf": 3,
+        "rough": 2,
+        "F_s0": 19.0,
+        "G_s1": 18.0,
+        "BOTH": 22.0
+      },
+      "33": {
+        "xor_hw": 5,
+        "naf": 3,
+        "rough": 4,
+        "F_s0": 18.0,
+        "G_s1": 9.92,
+        "BOTH": 22.0
+      },
+      "35": {
+        "xor_hw": 2,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 7.89,
+        "G_s1": 7.84,
+        "BOTH": 13.96
+      }
+    }
+  }
+}

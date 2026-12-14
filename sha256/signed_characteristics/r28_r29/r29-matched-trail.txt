@@ -1,0 +1,17 @@
+c encoded 40304 variables and 567596 clauses in 0.03 s; objective: 1152 variables, 3 fixed to 1, 512 free, counter to 304
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 41.2 s, objective 227, A=53 E=174 W=40, checked against the model; total 41.7 s
+c count <= 225: SAT in 2.5 s, objective 214, A=62 E=152 W=40, checked against the model; total 44.2 s
+c count <= 212: SAT in 37.8 s, objective 198, A=56 E=142 W=40, checked against the model; total 82.0 s
+c count <= 196: SAT in 9.1 s, objective 187, A=49 E=138 W=40, checked against the model; total 91.1 s
+c count <= 185: SAT in 16.7 s, objective 185, A=39 E=146 W=40, checked against the model; total 107.9 s
+c count <= 183: SAT in 8.7 s, objective 164, A=47 E=117 W=40, checked against the model; total 116.6 s
+c count <= 162: SAT in 47.5 s, objective 162, A=44 E=118 W=40, checked against the model; total 164.1 s
+c count <= 160: SAT in 15.1 s, objective 160, A=44 E=116 W=40, checked against the model; total 179.2 s
+c count <= 158: SAT in 14.0 s, objective 158, A=44 E=114 W=40, checked against the model; total 193.3 s
+c count <= 156: SAT in 10.0 s, objective 156, A=52 E=104 W=40, checked against the model; total 203.3 s
+c count <= 154: SAT in 9.1 s, objective 143, A=29 E=114 W=40, checked against the model; total 212.4 s
+c count <= 141: SAT in 8.1 s, objective 141, A=47 E=94 W=40, checked against the model; total 220.5 s
+c count <= 139: SAT in 78.7 s, objective 139, A=38 E=101 W=40, checked against the model; total 299.2 s
+c count <= 137: stopped by the time limit after 300.8 s
+c 13 solutions in m29; best objective 139; total 600.0 s

@@ -1,0 +1,7 @@
+c encoded 44352 variables and 700265 clauses in 0.04 s; objective: 2080 variables, 0 fixed to 1, 960 free, counter to 201
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 389.2 s, objective 683, A=222 E=321 W=140, checked against the model; total 389.7 s
+c bound 679 is above what --cap 200 expresses; continuing from 200
+c count <= 200: stopped by the time limit after 210.4 s
+c 1 solutions in sols; best objective 683; total 600.0 s
+600.17 s wall, 595.44 s user, 349224 KB

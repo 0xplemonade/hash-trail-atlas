@@ -1,0 +1,153 @@
+{
+  "slot_id": 162,
+  "label": "R36_min_naf_qt_overall",
+  "R": 36,
+  "qf": 8,
+  "qt": 9,
+  "act_words": 9,
+  "tot_naf": 22,
+  "tot_xor": 40,
+  "tot_rough": 36,
+  "tail8_naf": 3,
+  "max_zrun": 9,
+  "origin_id": 4,
+  "origin": "phase2_incumbent_carry_opt",
+  "best_key": 1548163949275145,
+  "left16": [
+    "dc4993c5",
+    "f6263047",
+    "cacc5951",
+    "ac7fd9a1",
+    "f485da3b",
+    "78c92ba7",
+    "4beb01a4",
+    "f870fe47",
+    "08d86318",
+    "d803c8a2",
+    "186ba6f3",
+    "4000edde",
+    "6501f2d2",
+    "e41edfe8",
+    "974a9bf0",
+    "6de60042"
+  ],
+  "right16": [
+    "dc4993c5",
+    "f6263047",
+    "cacc5951",
+    "ac7fd9a1",
+    "f485da3b",
+    "78c92ba7",
+    "4beb01a4",
+    "f870fe47",
+    "08d86310",
+    "c801c8a3",
+    "186ba6fb",
+    "7ffc945d",
+    "64fcf2d2",
+    "e41edfe8",
+    "974a9bf0",
+    "6de60042"
+  ],
+  "python_verified": true,
+  "first": 8,
+  "last": 26,
+  "span": 19,
+  "tail8_xor": 3,
+  "max_zrun_exact": 9,
+  "carry_bloat_xor_minus_naf": 18,
+  "gf2_xor_residual_bits": 60,
+  "is_non_gf2_modular": true,
+  "support": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    16,
+    17,
+    24,
+    26
+  ],
+  "fprobe": {
+    "F_first": 3.9,
+    "F_first2": 7.88,
+    "F_k4_in_10_11": 25.91,
+    "BrW": 17.93,
+    "G_t": 9.76,
+    "words": {
+      "8": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 2.75,
+        "BOTH": 5.95
+      },
+      "9": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 3.99,
+        "G_s1": 10.67,
+        "BOTH": 12.13
+      },
+      "10": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.83,
+        "BOTH": 5.98
+      },
+      "11": {
+        "xor_hw": 20,
+        "naf": 8,
+        "rough": 8,
+        "F_s0": 22.0,
+        "G_s1": 22.0,
+        "BOTH": 22.0
+      },
+      "12": {
+        "xor_hw": 8,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 22.0,
+        "G_s1": 16.68,
+        "BOTH": 22.0
+      },
+      "16": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 4.01,
+        "G_s1": 10.53,
+        "BOTH": 11.97
+      },
+      "17": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.75,
+        "BOTH": 5.97
+      },
+      "24": {
+        "xor_hw": 2,
+        "naf": 2,
+        "rough": 4,
+        "F_s0": 6.91,
+        "G_s1": 7.01,
+        "BOTH": 12.85
+      },
+      "26": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.75,
+        "BOTH": 5.99
+      }
+    }
+  }
+}

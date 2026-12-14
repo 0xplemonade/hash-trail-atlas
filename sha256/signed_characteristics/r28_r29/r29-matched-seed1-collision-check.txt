@@ -1,0 +1,8 @@
+chaining value a941173d ed220ad4 8d1489d1 0f733f0e 2b6fb77d 80ad8c83 f38b2f54 6fce9362
+M  7efba2c0 6e7ffc35 c17ffdfc 79fcffee e7ed5d57 090c967b d9d26f1e a09bf029 908bb002 0b337514 b27f2113 e8bf8a48 041f2294 a9b24e83 e1d3e1eb 82395693
+M' 7efba2c0 6e7ffc35 c17ffdfc 79fcffee e7ed5d57 090c967b d9d26f1e 9efdeee9 908baffe 0b337514 b280a113 e8bf8a48 041f2294 a9b24e83 e1d3e1eb 82395697
+message words that differ: [7, 8, 10, 15]
+29 steps: collision  4b3ce4bb d14605e9 0b36add0 f0116016 73fe3b83 8fd978c2 70bcfa38 c2d6665d
+28 steps: collision  8d651252 6b442ed3 6db2aad9 c873a0fd 3a9ba3bc fddf5767 4693024f b3981628
+30 steps: collision  4ef63461 8f1dd852 713884e6 8d95630d a0e10424 c93c1089 02b71b93 ed005e46
+31 steps: differ     7aeb7d36 92d727f8 2f10574f f3973a23 c14b6bca f61ed92a 3c19b35a 7efa7fa1

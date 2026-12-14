@@ -1,0 +1,117 @@
+{
+  "slot_id": 66,
+  "label": "R24_min_naf_qt_overall",
+  "R": 24,
+  "qf": 6,
+  "qt": 8,
+  "act_words": 5,
+  "tot_naf": 15,
+  "tot_xor": 18,
+  "tot_rough": 20,
+  "tail8_naf": 14,
+  "max_zrun": 8,
+  "origin_id": 4,
+  "origin": "phase2_incumbent_carry_opt",
+  "best_key": 1055771701809669,
+  "left16": [
+    "8a42644d",
+    "430ee54d",
+    "10a16592",
+    "9e0a5b87",
+    "6f4ba04d",
+    "e2e3081c",
+    "fbce0fab",
+    "12004102",
+    "855f5cb5",
+    "f12ceddf",
+    "631ec29f",
+    "57f64f21",
+    "4a7bfed6",
+    "d99d840d",
+    "f02b7970",
+    "3b5c2b65"
+  ],
+  "right16": [
+    "8a42644d",
+    "430ee54d",
+    "10a16592",
+    "9e0a5b87",
+    "6f4ba04d",
+    "e2e3081c",
+    "fbce0fa3",
+    "12004102",
+    "855f5cb5",
+    "3128945e",
+    "6319c29f",
+    "57f64f21",
+    "4a7bfed6",
+    "d99d840d",
+    "e0297971",
+    "3b5c2b6d"
+  ],
+  "python_verified": true,
+  "first": 6,
+  "last": 15,
+  "span": 10,
+  "tail8_xor": 17,
+  "max_zrun_exact": 8,
+  "carry_bloat_xor_minus_naf": 3,
+  "gf2_xor_residual_bits": 7,
+  "is_non_gf2_modular": true,
+  "support": [
+    6,
+    9,
+    10,
+    14,
+    15
+  ],
+  "fprobe": {
+    "F_first": 3.9,
+    "F_first2": 3.9,
+    "F_k4_in_10_11": 7.68,
+    "BrW": 0.0,
+    "G_t": 41.05,
+    "words": {
+      "6": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 2.83,
+        "BOTH": 6.0
+      },
+      "9": {
+        "xor_hw": 10,
+        "naf": 8,
+        "rough": 8,
+        "F_s0": 22.0,
+        "G_s1": 19.0,
+        "BOTH": 22.0
+      },
+      "10": {
+        "xor_hw": 3,
+        "naf": 2,
+        "rough": 2,
+        "F_s0": 7.68,
+        "G_s1": 8.77,
+        "BOTH": 17.0
+      },
+      "14": {
+        "xor_hw": 3,
+        "naf": 3,
+        "rough": 6,
+        "F_s0": 4.01,
+        "G_s1": 10.53,
+        "BOTH": 11.97
+      },
+      "15": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 2.75,
+        "BOTH": 5.97
+      }
+    }
+  }
+}

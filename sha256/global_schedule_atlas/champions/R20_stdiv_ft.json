@@ -1,0 +1,117 @@
+{
+  "slot_id": 36,
+  "label": "R20_stdiv_ft_overall",
+  "R": 20,
+  "qf": 5,
+  "qt": 6,
+  "act_words": 5,
+  "tot_naf": 5,
+  "tot_xor": 5,
+  "tot_rough": 10,
+  "tail8_naf": 4,
+  "max_zrun": 6,
+  "origin_id": 2,
+  "origin": "phase2_denovo_evo",
+  "best_key": 17593530320133,
+  "left16": [
+    "ca5316a2",
+    "5294df1b",
+    "06ec467b",
+    "18819f6d",
+    "5efa93e4",
+    "04219bed",
+    "2c47967e",
+    "71982376",
+    "ca74860f",
+    "adcb7bd9",
+    "66ed3749",
+    "cdc5abb7",
+    "860f06bc",
+    "fdfe3806",
+    "d7f59ab3",
+    "e7b4cc59"
+  ],
+  "right16": [
+    "ca5316a2",
+    "5294df1b",
+    "06ec467b",
+    "18819f6d",
+    "5efa93e4",
+    "00219bed",
+    "ac47967e",
+    "71d82376",
+    "caf4860f",
+    "adcb7bd9",
+    "66ed3749",
+    "cdc5abb7",
+    "860f06bc",
+    "fdfe3804",
+    "d7f59ab3",
+    "e7b4cc59"
+  ],
+  "python_verified": true,
+  "first": 5,
+  "last": 13,
+  "span": 9,
+  "tail8_xor": 4,
+  "max_zrun_exact": 6,
+  "carry_bloat_xor_minus_naf": 0,
+  "gf2_xor_residual_bits": 0,
+  "is_non_gf2_modular": false,
+  "support": [
+    5,
+    6,
+    7,
+    8,
+    13
+  ],
+  "fprobe": {
+    "F_first": 3.9,
+    "F_first2": 6.9,
+    "F_k4_in_10_11": 0.0,
+    "BrW": 0.0,
+    "G_t": 13.64,
+    "words": {
+      "5": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 3.9,
+        "BOTH": 6.97
+      },
+      "6": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 2.99,
+        "G_s1": 2.99,
+        "BOTH": 5.95
+      },
+      "7": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 3.91,
+        "BOTH": 6.97
+      },
+      "8": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.91,
+        "G_s1": 3.91,
+        "BOTH": 7.02
+      },
+      "13": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 2.83,
+        "G_s1": 2.83,
+        "BOTH": 4.96
+      }
+    }
+  }
+}

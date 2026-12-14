@@ -1,0 +1,11 @@
+c encoded 28205 variables and 332327 clauses in 0.02 s; objective: 704 variables, 0 fixed to 1, 320 free, counter to 201
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 23.1 s, objective 184, A=50 E=134 W=96, checked against the model; total 23.4 s
+c count <= 182: SAT in 3.5 s, objective 182, A=49 E=133 W=94, checked against the model; total 27.0 s
+c count <= 180: SAT in 7.2 s, objective 180, A=47 E=133 W=95, checked against the model; total 34.2 s
+c count <= 178: SAT in 8.2 s, objective 174, A=54 E=120 W=94, checked against the model; total 42.4 s
+c count <= 172: SAT in 9.0 s, objective 112, A=45 E=67 W=80, checked against the model; total 51.4 s
+c count <= 110: SAT in 93.9 s, objective 110, A=37 E=73 W=93, checked against the model; total 145.3 s
+c count <= 108: SAT in 43.4 s, objective 108, A=37 E=71 W=85, checked against the model; total 188.7 s
+c count <= 106: stopped by the time limit after 111.3 s
+c 7 solutions in m28b; best objective 108; total 300.0 s

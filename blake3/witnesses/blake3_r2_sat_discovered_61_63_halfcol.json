@@ -1,0 +1,51 @@
+{
+  "advice": {
+    "n1": 61,
+    "n2": 63,
+    "rem5_mode": true,
+    "X3": "a4ea02d7",
+    "X7": "6ee733ac",
+    "X11": "837f82e8",
+    "X15": "0ced4eaf",
+    "W4": "6c2ec97b",
+    "W4p": "6c2ec97d",
+    "W5": "cf6d0000",
+    "W5p": "cf6cfffe",
+    "W13": "697ec801",
+    "Y3": "4ee46b7b",
+    "Y3p": "b11a9484",
+    "Y11": "9ed0ab12",
+    "Y11p": "3c2ec4ed",
+    "dY3": "fffeffff",
+    "dY11": "a2fe6fff",
+    "dm4": "00000006",
+    "dm5": "0001fffe",
+    "dZ1_9": "001d40e0",
+    "dZ3_11": "01f6e343",
+    "dZ4_12": "e0001d40",
+    "dZ6_14": "4203c1e3",
+    "lm_w": 93,
+    "exact_rem5": 91.0,
+    "exact_tot7": 147.0,
+    "weights": {
+      "E1.c1": 25,
+      "E1.a2": 20.0,
+      "E1.c2": 21,
+      "E3.a1": 31.0,
+      "E3.c1": 12,
+      "E3.a2": 20.0,
+      "E3.c2": 18
+    }
+  },
+  "msg1_hex": "73003c904be5062b0e31132f8d0525387bc92e6c00006dcfb9d5a208284a29b1f51dccde8ef3cb5896348c7185442db72f4b133f01c87e690000000000",
+  "msg2_hex": "73003c904be5062b0e31132f8d0525387dc92e6cfeff6ccfb9d5a208284a29b1f51dccde8ef3cb5896348c7185442db72f4b133f01c87e6900000000000000",
+  "h1": "e1ccfb05bedc26d3c2d8b61fee43bb830b11f599885695b1c84c75ac71aa3485",
+  "h2": "e1ccfb0553310eb9c2d8b61fd0a2a2cff3aed3b6885695b19b860fdd71aa3485",
+  "matching_words": [
+    0,
+    2,
+    5,
+    7
+  ],
+  "matching_total_bits": 186
+}

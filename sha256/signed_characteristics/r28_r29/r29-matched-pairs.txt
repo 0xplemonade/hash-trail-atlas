@@ -1,0 +1,14 @@
+char 1 objective 227 (A=53 E=174 W=40): UNSATISFIABLE shaman cpu 0.5 s, conflicts 175, replay verdict None, check wall 1.7 s
+char 2 objective 214 (A=62 E=152 W=40): UNSATISFIABLE shaman cpu 0.5 s, conflicts 144, replay verdict None, check wall 1.7 s
+char 3 objective 198 (A=56 E=142 W=40): UNSATISFIABLE shaman cpu 0.6 s, conflicts 524, replay verdict None, check wall 1.8 s
+char 4 objective 187 (A=49 E=138 W=40): UNSATISFIABLE shaman cpu 0.5 s, conflicts 130, replay verdict None, check wall 1.7 s
+char 5 objective 185 (A=39 E=146 W=40): UNSATISFIABLE shaman cpu 0.7 s, conflicts 639, replay verdict None, check wall 1.9 s
+char 6 objective 164 (A=47 E=117 W=40): UNSATISFIABLE shaman cpu 0.5 s, conflicts 221, replay verdict None, check wall 1.7 s
+char 7 objective 162 (A=44 E=118 W=40): UNSATISFIABLE shaman cpu 0.7 s, conflicts 739, replay verdict None, check wall 1.9 s
+char 8 objective 160 (A=44 E=116 W=40): UNSATISFIABLE shaman cpu 1.4 s, conflicts 1721, replay verdict None, check wall 2.7 s
+char 9 objective 158 (A=44 E=114 W=40): UNSATISFIABLE shaman cpu 1.1 s, conflicts 1274, replay verdict None, check wall 2.4 s
+char 10 objective 156 (A=52 E=104 W=40): UNSATISFIABLE shaman cpu 0.7 s, conflicts 439, replay verdict None, check wall 2.2 s
+char 11 objective 143 (A=29 E=114 W=40): SATISFIABLE shaman cpu 15.0 s, conflicts 32106, replay verdict True, check wall 16.3 s
+char 12 objective 141 (A=47 E=94 W=40): UNSATISFIABLE shaman cpu 0.6 s, conflicts 459, replay verdict None, check wall 1.8 s
+char 13 objective 139 (A=38 E=101 W=40): UNSATISFIABLE shaman cpu 0.7 s, conflicts 485, replay verdict None, check wall 1.8 s
+done

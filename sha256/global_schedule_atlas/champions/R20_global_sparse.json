@@ -1,0 +1,99 @@
+{
+  "slot_id": 38,
+  "label": "R20_global_sparse_overall",
+  "R": 20,
+  "qf": 5,
+  "qt": 6,
+  "act_words": 3,
+  "tot_naf": 3,
+  "tot_xor": 3,
+  "tot_rough": 6,
+  "tail8_naf": 2,
+  "max_zrun": 6,
+  "origin_id": 2,
+  "origin": "phase2_denovo_evo",
+  "best_key": 211312403547701,
+  "left16": [
+    "b0aa3348",
+    "db5c9139",
+    "043ea787",
+    "efed00d1",
+    "e5e8ccc1",
+    "9d036a9c",
+    "b854d868",
+    "be4a217a",
+    "ddc6b813",
+    "afa671ee",
+    "3466ed88",
+    "6780f63a",
+    "b818476b",
+    "710a3b3a",
+    "9cffa53b",
+    "e2c7c842"
+  ],
+  "right16": [
+    "b0aa3348",
+    "db5c9139",
+    "043ea787",
+    "efed00d1",
+    "e5e8ccc1",
+    "9d034a9c",
+    "b854d86c",
+    "be4a217a",
+    "ddc6b813",
+    "afa671ee",
+    "3466ed88",
+    "6780f63a",
+    "b818476b",
+    "710a3b3e",
+    "9cffa53b",
+    "e2c7c842"
+  ],
+  "python_verified": true,
+  "first": 5,
+  "last": 13,
+  "span": 9,
+  "tail8_xor": 2,
+  "max_zrun_exact": 6,
+  "carry_bloat_xor_minus_naf": 0,
+  "gf2_xor_residual_bits": 0,
+  "is_non_gf2_modular": false,
+  "support": [
+    5,
+    6,
+    13
+  ],
+  "fprobe": {
+    "F_first": 3.9,
+    "F_first2": 6.89,
+    "F_k4_in_10_11": 0.0,
+    "BrW": 0.0,
+    "G_t": 5.65,
+    "words": {
+      "5": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.9,
+        "G_s1": 3.91,
+        "BOTH": 6.99
+      },
+      "6": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 2.99,
+        "G_s1": 2.83,
+        "BOTH": 5.0
+      },
+      "13": {
+        "xor_hw": 1,
+        "naf": 1,
+        "rough": 2,
+        "F_s0": 3.0,
+        "G_s1": 2.83,
+        "BOTH": 5.0
+      }
+    }
+  }
+}

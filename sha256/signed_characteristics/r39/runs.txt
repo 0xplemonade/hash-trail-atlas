@@ -1,0 +1,51 @@
+== free
+c encoded 48226 variables and 452767 clauses in 0.04 s
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 72.9 s, objective none, A=10 E=154 W=25, checked against the model; total 73.5 s
+c 1 solutions in free; best objective none; total 73.5 s
+73.58 s wall, 73.29 s user, 243880 KB
+== free-s1
+c encoded 48226 variables and 452767 clauses in 0.04 s
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 68.1 s, objective none, A=10 E=155 W=25, checked against the model; total 68.6 s
+c 1 solutions in free-s1; best objective none; total 68.6 s
+68.71 s wall, 68.51 s user, 244140 KB
+== free-s2
+c encoded 48226 variables and 452767 clauses in 0.04 s
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 64.6 s, objective none, A=10 E=145 W=25, checked against the model; total 65.2 s
+c 1 solutions in free-s2; best objective none; total 65.2 s
+65.27 s wall, 65.10 s user, 243828 KB
+== e90
+c encoded 51941 variables and 566916 clauses in 0.05 s; objective: 608 variables, 0 fixed to 1, 480 free, counter to 129
+c solver cadical-3.1.0-6b3d70b
+c count <= 90: SAT in 106.8 s, objective 90, A=10 E=90 W=25, checked against the model; total 107.4 s
+c count <= 89: UNSAT in 4.3 s
+c minimum 90 proved
+c 1 solutions in e90; best objective 90; total 111.7 s
+111.83 s wall, 110.82 s user, 276600 KB
+== desc
+c encoded 51941 variables and 566916 clauses in 0.04 s; objective: 608 variables, 0 fixed to 1, 480 free, counter to 129
+c solver cadical-3.1.0-6b3d70b
+c no bound: SAT in 114.6 s, objective 151, A=10 E=151 W=25, checked against the model; total 115.2 s
+c bound 147 is above what --cap 128 expresses; continuing from 128
+c count <= 128: SAT in 11.6 s, objective 128, A=10 E=128 W=25, checked against the model; total 126.9 s
+c count <= 124: SAT in 4.8 s, objective 124, A=10 E=124 W=25, checked against the model; total 131.6 s
+c count <= 120: SAT in 4.6 s, objective 120, A=10 E=120 W=25, checked against the model; total 136.3 s
+c count <= 116: SAT in 0.9 s, objective 116, A=10 E=116 W=25, checked against the model; total 137.2 s
+c count <= 112: SAT in 18.3 s, objective 112, A=10 E=112 W=25, checked against the model; total 155.6 s
+c count <= 108: SAT in 6.2 s, objective 108, A=10 E=108 W=25, checked against the model; total 161.8 s
+c count <= 104: SAT in 12.3 s, objective 104, A=10 E=104 W=25, checked against the model; total 174.1 s
+c count <= 100: SAT in 10.8 s, objective 100, A=10 E=100 W=25, checked against the model; total 184.9 s
+c count <= 96: SAT in 1.5 s, objective 96, A=10 E=96 W=25, checked against the model; total 186.4 s
+c count <= 92: SAT in 4.7 s, objective 92, A=10 E=92 W=25, checked against the model; total 191.2 s
+c count <= 88: UNSAT in 1.1 s
+c count <= 91: SAT in 6.3 s, objective 91, A=10 E=91 W=25, checked against the model; total 198.6 s
+c count <= 90: SAT in 9.4 s, objective 90, A=10 E=90 W=25, checked against the model; total 208.1 s
+c count <= 89: UNSAT in 2.7 s
+c minimum 90 proved
+c 13 solutions in desc; best objective 90; total 210.8 s
+210.94 s wall, 210.51 s user, 276412 KB
+== pair (pairspec run, shaman default options)
+{"spec": "pair39/spec.json", "status": "SATISFIABLE", "exit": 10, "cpu": 146.71, "wall": 147.1, "conflicts": 475734, "cnf": {"vars": 63043, "clauses": 1143613}, "replay_verdict": true}
+148.63 s wall, 147.95 s user, 271488 KB
