@@ -13,8 +13,13 @@
   - **5-step carrier window:** `ΔW[20..24] = 0`
   - **11-step quiet tail:** `ΔW[29..39] = 0`
 - **Concrete verified 40-round schedule champions ([`schedules/`](schedules/)):**
-  - [`r40_003_W503.json`](schedules/r40_003_W503.json) — total XOR weight **76**, tail weight **3**, `W[19] = u3` (`0x00000008`), `W[28] = n3` (`0x00000008`).
-  - [`r40_003_W506.json`](schedules/r40_003_W506.json) — total XOR weight **90**, ultra-sparse `W[17]` (wt 4) and `W[18]` (wt 4), `W[19] = n5` (`0x00000020`), `W[28] = u5` (`0x00000020`).
+  - **11-word `r40-003` (`{9..14, 17..19, 25, 28}`, `qf=9, qt=11`, 96-bit tail gauge `(W[20], W[22], W[24])`):**
+    - [`r40_003_W503.json`](schedules/r40_003_W503.json) — `tot_xor = 76`, `hw_xor(W[9..14]) = 59`, `tail_xor = 3`, `dW[19] = +2³` (`u3`), `dW[28] = -2³` (`n3`).
+    - [`r40_003_W506.json`](schedules/r40_003_W506.json) — `tot_xor = 90`, `hw_xor(W[9..14]) = 75`, ultra-sparse `W[17], W[18]` (wt 4), `dW[19] = -2⁵` (`n5`), `dW[28] = +2⁵` (`u5`).
+    - [`r40_003_k29_f40.json`](schedules/r40_003_k29_f40.json) — **exact single-bit front-weight minimum at `k = 29`**: **`hw_xor(W[9..14]) = 40`** (`[12, 8, 7, 4, 6, 3]`, `<= 39` UNSAT), `tot_xor = 84`, `dW[19] = -2²⁹`, `dW[28] = +2²⁹`, with `10–11` zero-diff LSBs on `W[11], W[14], W[18]`.
+  - **10-word `S10` (`{9, 10, 12, 14, 17, 19, 25, 26, 27, 28}`, `qf=9, qt=11`, 192-bit 6-word free common gauge `W[11, 13, 15, 16, 18, 22]`):**
+    - [`s10_f26_hw2.json`](schedules/s10_f26_hw2.json) — **`hw_xor(W[9..14]) = 26`** (`[6, 8, 0, 3, 0, 9]`, `front6_naf = 14`, `tail_naf = 17`, `tot_naf = 36`, `tot_xor = 85`, `dW[19] = -(2⁸ - 2¹) = 0xffffff02`); `W[11] = W[13] = 0` with `12–14` zero-diff LSBs on `W[12], W[14]` solves truncated `r = 9..15, zA=(12, 13, 14)` in `0.69 s`.
+    - [`s10_totn28_k11.json`](schedules/s10_totn28_k11.json) — **signed-NAF record**: **`tot_naf = 28, tail_naf = 11, front6_naf = 14`**, single-impulse carrier `dW[19] = +2¹¹`, `dW[28] = -2¹¹`, `3–11` zero-diff LSBs across all 4 tail words `W[25..28]` and `10–32` zero-diff LSBs across `W[15..19]`; solves truncated `r = 9..15, zA=(10, 11)` in `0.23 s`.
 - Plus **9** GPU-mined `R = 40` global schedule champions in [`../global_schedule_atlas/champions/`](../global_schedule_atlas/champions/) (`R40_*.json`).
 
 ### 2. Rounds `20..39` Are Completely Solved (`0.06 s` in C for SFS)
@@ -24,19 +29,22 @@
 - **Measured exact tail complexity:** `|q_tail| = 43.58` bits (`k = 28`, 2,031 hits / 25.17M exact-sampler draws) and `45.04` bits (`k = 13`, 772 hits / 25.17M).
 - **Standalone 0.06-second SFS Finisher ([`quotient_11r/sfs_finish_40r.py`](quotient_11r/sfs_finish_40r.py)):** Given *any* concrete 20-round SFS head reaching a valid step-19 `pinA19` carrier entry on `r40-003`, the embedded C 3-carry automaton sampler solves rounds `20..39` in ~`0.06 s` on 1 CPU core, back-solves common `W[8..0]`, rewinds `S_8` to a shared chaining value `IV'`, and verifies `SHA256_40(IV', M_L) == SHA256_40(IV', M_R)` in pure Python.
 
-### 3. Exact Quotient-11R Native 4BP Encoding ([`quotient_11r/build_r40_003_quotient.py`](quotient_11r/build_r40_003_quotient.py))
-- Eliminating `T1[t]` directly into `(A[t], E[t])`, unifying zero-difference spine words (`A_L == A_R`, `E_L == E_R`), and collapsing `W[0..8, 20..24, 26..39]` into exact modular-difference schedule equations shrinks the 11-round `Steps 9..19` core from **`~41k` vars / `~676k` clauses** (`pairspec`) down to **`~18k` vars / `~110k` clauses** while emitting native `c quotient_model 1` / `c q_*` directives directly consumable by **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)**.
-- On the 10-round `S037a` benchmark (`bench_10R_A10E14_3bit_freeW_q4bp.cnf`), native Quotient-4BP in `shaman` achieves **`6×–17×` fewer conflicts** (`9,325` conflicts / `1.46 s` vs. `127,947` conflicts in plain Quotient CaDiCaL and `162,946` in legacy `pairspec` `shaman`).
+### 3. Exact Quotient-11R (`r40-003`) & Single-Stage 40R (`S10`) Native 4BP Encodings
+- **`r40-003` Quotient-11R ([`quotient_11r/build_r40_003_quotient.py`](quotient_11r/build_r40_003_quotient.py)):** Supports arbitrary `carrier_k in 0..31`, explicit `carrier_sign in {-1, +1}`, optional Sinz front-weight cap `max_front_wt`, `W[20] = g20` elimination at `end_step = 20`, and `lift` with exact `h30` `W[28]` fiber solving. Eliminating `T1[t]` and unifying zero-difference spine words shrinks the `Steps 9..20` core to `~21k` vars / `~125k` clauses while emitting native `c quotient_model 1` / `c q_*` directives directly consumable by **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)**.
+- **`S10` Single-Stage End-to-End 40-Round SFS ([`quotient_11r/build_s10_40r.py`](quotient_11r/build_s10_40r.py)):** On any fixed 10-word `S10` schedule core (`s10_f26_hw2.json` or `s10_totn28_k11.json`), projects out pure-free `W[15], W[16], W[22]`, links `W[11, 13, 18, 20, 21, 23, 24]` via 4 single-lane relations (`0` two-lane schedule clauses, `+192`-bit single-core surplus), and collapses the Round `25..28` tail collision to value-pinned common `E[25], E[26]` + Round-27 diff closure + `dE[24] = dA[20] = -dW[28]` (`~25.5k` vars / `~149k` clauses). Any SAT model lifts directly via `build_s10_40r.py lift` to a verified 40-round SHA-256 SFS collision without a separate Stage-2 finisher.
 
-Generate the 4 Quotient-4BP CNFs and run with `shaman`:
+Generate the `r40-003` or `S10` native 4BP CNFs and run with `shaman`:
 
 ```bash
 python3 sha256/r40/quotient_11r/build_r40_003_quotient.py selftest
 python3 sha256/r40/quotient_11r/build_r40_003_quotient.py emit ./q4bp_out
 
-# Solve the 10R benchmark or 11R targets with 0xplemonade/shaman:
+python3 sha256/r40/quotient_11r/build_s10_40r.py selftest
+python3 sha256/r40/quotient_11r/build_s10_40r.py emit sha256/r40/schedules/s10_f26_hw2.json ./s10_out
+
+# Solve with 0xplemonade/shaman:
 shaman ./q4bp_out/bench_10R_A10E14_3bit_freeW_q4bp.cnf \
-  --w-elim --elim-e2 --dual-e2 --comp7 --ew-adder --ww-decide=2 --model
+  --w-elim --elim-e2 --dual-e2 --comp7 --ew-adder --model
 ```
 
 ### 4. Independently Verified Partial-Window Concrete Witnesses ([`partial_witnesses/`](partial_witnesses/))
@@ -60,7 +68,7 @@ Every witness below is verified bit-exact from scratch against FIPS-180-4 by `ve
 
 ### 6. Pure-Kernel Lean 4 Formal Proofs ([`proofs/Sha256R40QuotientAndObstructions.lean`](proofs/Sha256R40QuotientAndObstructions.lean))
 
-Compiled directly by the Lean 4 kernel with **0 `sorry`, 0 `bv_decide`, 0 `native_decide`** (**14 checked theorems**, also mirrored in [`0xplemonade/hash-collision-frontier`](https://github.com/0xplemonade/hash-collision-frontier) and [`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)):
+Compiled directly by the Lean 4 kernel with **0 `sorry`, 0 `bv_decide`, 0 `native_decide`** (**16 checked theorems**, also mirrored in [`0xplemonade/hash-collision-frontier`](https://github.com/0xplemonade/hash-collision-frontier) and [`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)):
 
 1. **`sha256_s1_inv_left`, `sha256_s1_inv_right`, `sha256_s1_bijective`**: Exact bijectivity of FIPS-180-4 `σ₁ : BitVec 32 → BitVec 32` over all `2³²` inputs via its explicit 32-column `GF(2)` inverse.
 2. **`wStep_wBack_right`, `wStep_wBack_left`, `r40_003_quotient_gauge_lift_40r`**: Complete 40-round `r40-003` Quotient & **96-bit gauge `(W[20], W[22], W[24])` bijection theorem**, proving that any valid 11-word core + arbitrary 96-bit gauge lifts to a full 40-round FIPS-180-4 message-schedule pair matching on all 29 inactive words.

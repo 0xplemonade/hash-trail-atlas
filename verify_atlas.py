@@ -116,9 +116,9 @@ def sha256_trace(cv: list[int], m16: list[int], rounds: int) -> tuple[list[int],
 
 def verify_sha256_r40() -> None:
     r40_dir = ROOT / "sha256/r40"
-    # 1. Concrete r40-003 schedules (W503, W506)
+    # 1. Concrete R=40 schedules (r40-003: W503, W506, k29_f40; S10: s10_f26_hw2, s10_totn28_k11)
     scheds = sorted((r40_dir / "schedules").glob("*.json"))
-    assert len(scheds) >= 2, "Missing R=40 r40-003 schedule JSONs"
+    assert len(scheds) >= 5, f"Expected >= 5 R=40 schedule JSONs, got {len(scheds)}"
     for p in scheds:
         d = json.loads(p.read_text())
         R = int(d["steps"])
@@ -130,7 +130,11 @@ def verify_sha256_r40() -> None:
         assert tot == d["total_weight"], f"{p.name}: total_weight {tot} != {d['total_weight']}"
         for r_idx, wt in d["per_word_weight"]:
             assert (wL[r_idx] ^ wR[r_idx]).bit_count() == wt, f"{p.name}: word {r_idx} wt mismatch"
-    print(f"[PASS] SHA-256 R=40 r40-003 schedules: {len(scheds)}/{len(scheds)} verified bit-exact (W503, W506)")
+        if "W_L" in d:
+            assert [f"{x:08x}" for x in wL] == d["W_L"], f"{p.name}: W_L expansion mismatch"
+        if "W_R" in d:
+            assert [f"{x:08x}" for x in wR] == d["W_R"], f"{p.name}: W_R expansion mismatch"
+    print(f"[PASS] SHA-256 R=40 schedules: {len(scheds)}/{len(scheds)} verified bit-exact ({', '.join(p.stem for p in scheds)})")
 
     # 2. All 10 concrete partial-window witnesses (6R..9R full-40R + 10R S037a)
     wits = sorted((r40_dir / "partial_witnesses").glob("*.json"))
@@ -164,9 +168,13 @@ def verify_sha256_r40() -> None:
             raise AssertionError(f"Unknown R=40 witness kind: {d['kind']}")
     print(f"[PASS] SHA-256 R=40 partial-window witnesses: {len(wits)}/{len(wits)} verified bit-exact (6R..9R full-40R + 10R S037a 19-step SFS)")
 
-    # 3. Quotient-11R builder + 96-bit gauge bijection self-test
+    # 3. Quotient-11R + S10 40R builders + gauge bijection self-tests
     subprocess.run(
         [sys.executable, str(r40_dir / "quotient_11r/build_r40_003_quotient.py"), "selftest"],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(r40_dir / "quotient_11r/build_s10_40r.py"), "selftest"],
         check=True,
     )
 

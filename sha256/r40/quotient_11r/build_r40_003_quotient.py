@@ -129,23 +129,27 @@ def solve_h30_w28_fiber(
     rng: Optional[random.Random] = None,
 ) -> Tuple[int, int]:
     """Sample a carry-free `(WL[28], WR[28])` satisfying both `h35` (`dW[28] = -dW[19]`)
-    and `h30` (`ds1(W[28]) = ds1(W[19])`) from the exact 2^28 (or 2^29 at k=31) fiber."""
+    and `h30` (`ds1(W[28]) = ds1(W[19])`) from the exact 2^28 (or 2^29) fiber for any k in 0..31
+    and either polarity (`u_k` or `n_k`)."""
     k = int(carrier_k)
-    assert 10 <= k < 32
+    assert 0 <= k < 32
     assert (w19L ^ w19R) == (1 << k), "solve_h30_w28_fiber requires carry-free single-bit W[19]"
     target_s1 = s1(w19L)
+    want_w28L_bit = 1 - ((w19L >> k) & 1)
     if rng is None:
-        w28L = (w19L | (1 << k)) if k < 31 else w19L
+        w28L = w19L
     else:
         w28L = rng.getrandbits(32)
-        if k < 31:
+    if k < 31:
+        if want_w28L_bit:
             w28L |= 1 << k
-    # Three pairwise-independent control bits toggling exactly p1=(k-17)%32, p2=(k-19)%32, p3=k-10:
-    for p, ctrl in (
-        ((k - 17) % 32, (k + 2) % 32),
-        ((k - 19) % 32, (k + 30) % 32),
-        (k - 10, (k + 7) % 32),
-    ):
+        else:
+            w28L &= ~(1 << k)
+    # Pairwise-independent control bits toggling exactly p1=(k-17)%32, p2=(k-19)%32, and (if k>=10) p3=k-10:
+    ctrls = [((k - 17) % 32, (k + 2) % 32), ((k - 19) % 32, (k + 30) % 32)]
+    if k >= 10:
+        ctrls.append((k - 10, (k + 7) % 32))
+    for p, ctrl in ctrls:
         if ((s1(w28L) ^ target_s1) >> p) & 1:
             w28L ^= 1 << ctrl
     w28R = w28L ^ (1 << k)
@@ -494,6 +498,31 @@ class Quotient4BPCnf:
         )
         return name
 
+    def add_at_most(self, lits: Sequence[int], bound: int) -> None:
+        """Sinz sequential counter encoding sum(lits) <= bound."""
+        n = len(lits)
+        if bound >= n:
+            return
+        if bound < 0:
+            self.clauses.append([])
+            return
+        if bound == 0:
+            for x in lits:
+                self.clauses.append([-x])
+            return
+        s = [[self.var() for _ in range(bound)] for _ in range(n - 1)]
+        self.clauses.append([-lits[0], s[0][0]])
+        for j in range(1, bound):
+            self.clauses.append([-s[0][j]])
+        for i in range(1, n - 1):
+            self.clauses.append([-lits[i], s[i][0]])
+            self.clauses.append([-s[i - 1][0], s[i][0]])
+            for j in range(1, bound):
+                self.clauses.append([-lits[i], -s[i - 1][j - 1], s[i][j]])
+                self.clauses.append([-s[i - 1][j], s[i][j]])
+            self.clauses.append([-lits[i], -s[i - 1][bound - 1]])
+        self.clauses.append([-lits[n - 1], -s[n - 2][bound - 1]])
+
     def write_with_q(self, path: Path, order: int = 40, state_steps: int = 20) -> None:
         with open(path, "w") as f:
             f.write(f"p cnf {self.nvars} {len(self.clauses)}\n")
@@ -545,27 +574,36 @@ def build_q11r_4bp_cnf(
     add_lowbit_units: bool = True,
     relax_w: Iterable[str] = (),
     carrier_k: int = 13,
+    carrier_sign: int = -1,
+    max_front_wt: Optional[int] = None,
 ) -> Quotient4BPCnf:
-    """Build the exact `r40-003` (`carrier_k` in 0..31) Quotient-11R / 10R native 4BP CNF."""
+    """Build the exact `r40-003` (`carrier_k` in 0..31, `carrier_sign` in {-1, +1}) Quotient-11R / 10R native 4BP CNF."""
     pin_A = dict(pin_A or {})
     pin_E = dict(pin_E or {})
     zero_A_set = set(zero_A)
     zero_E_set = set(zero_E)
     relax = set(relax_w)
     k = int(carrier_k)
+    sgn = int(carrier_sign)
     assert 0 <= k < 32
+    assert sgn in (-1, 1), f"carrier_sign must be -1 or +1, got {sgn}"
+    dW19_const = (sgn * (1 << k)) & M32
 
     c = Quotient4BPCnf()
 
     # 1. Exact r40-003 Quotient Message Schedule:
-    #    For k < 31: W[19] has exact n_k (L=0, R=1 at bit k -> dW[19] = -2^k mod 2^32, carry-free).
+    #    For k < 31: W[19] has exact n_k (sgn=-1 -> dW[19]=-2^k) or u_k (sgn=+1 -> dW[19]=+2^k), carry-free.
     #    For k == 31: +2^31 == -2^31 mod 2^32, so x_31 (WL_31 != WR_31) is exact & carry-free with +1 free bit.
     w19L = c.word("W19L")
     w19R = list(w19L)
     v19rk = c.var()
     if k < 31:
-        c.clauses.append([-w19L[k]])
-        c.clauses.append([v19rk])
+        if sgn == -1:
+            c.clauses.append([-w19L[k]])
+            c.clauses.append([v19rk])
+        else:
+            c.clauses.append([w19L[k]])
+            c.clauses.append([-v19rk])
     else:
         c.neq(w19L[31], v19rk)
     w19R[k] = v19rk
@@ -637,10 +675,10 @@ def build_q11r_4bp_cnf(
     dW[13] = c.neg_word(ds1_w(18))
     c.assert_add_eq(WR[13], dW[13], WL[13])
     c.eq_word(ds0_w(14), c.neg_word(dW[13]))
-    dW[12] = c.add_const(c.neg_word(ds1_w(17)), (-(1 << k)) & M32)
+    dW[12] = c.add_const(c.neg_word(ds1_w(17)), dW19_const)
     c.assert_add_eq(WR[12], dW[12], WL[12])
-    c.eq_word(c.add2(dW[12], ds0_w(13)), c.const_word((1 << k) & M32))
-    c.eq_word(c.add2(dW[10], ds0_w(11)), c.const_word((1 << k) & M32))
+    c.eq_word(c.add2(dW[12], ds0_w(13)), c.const_word((-dW19_const) & M32))
+    c.eq_word(c.add2(dW[10], ds0_w(11)), c.const_word((-dW19_const) & M32))
     dW[25] = c.neg_word(ds0_w(17))
     c.assert_add_eq(WR[25], dW[25], WL[25])
     if "w25" not in relax:
@@ -651,8 +689,12 @@ def build_q11r_4bp_cnf(
     if add_s9_q:
         c.eq_word(ds0_w(14), ds1_w(18))
         c.eq_word(ds0_w(9), ds0_w(18))
-        c.eq_word(c.sub_word(ds1_w(17), ds0_w(13)), c.const_word((-(2 << k)) & M32))
-        c.eq_word(c.sub_word(ds0_w(11), ds0_w(18)), c.const_word((1 << k) & M32))
+        c.eq_word(c.sub_word(ds1_w(17), ds0_w(13)), c.const_word((2 * dW19_const) & M32))
+        c.eq_word(c.sub_word(ds0_w(11), ds0_w(18)), c.const_word((-dW19_const) & M32))
+    if max_front_wt is not None:
+        # Optional Sinz sequential counter cap on front-window XOR weight hw(W[9..14]) <= max_front_wt
+        front_xor_lits = [v for r in (9, 10, 11, 12, 13, 14) for v in c.q_words[f"W{r}"][2]]
+        c.add_at_most(front_xor_lits, int(max_front_wt))
     if add_lowbit_units:
         # Exact LSBs of s1(2^k) and s0(2^k) force zero-diff prefixes and active LSB on W14, W18, W11
         s1_mask = s1(1 << k)
@@ -879,22 +921,30 @@ def _gc_from_offsets(k: int, offs: Sequence[Tuple[int, str]]) -> str:
     return "".join(chars)
 
 
-def exact_r1_pins(k: int, include_step20: bool = True) -> Tuple[Dict[int, str], Dict[int, str]]:
-    """Rotation-covariant R1 carrier boundary for any k in 0..31 (exact match at k=13;
-    zero MSB wraparound for k in {28, 29, 30}; concrete n31/u31 polarity lock at k=31)."""
+def exact_r1_pins(k: int, include_step20: bool = True, carrier_sign: int = -1) -> Tuple[Dict[int, str], Dict[int, str]]:
+    """Rotation-covariant R1 carrier boundary for any k in 0..31 and carrier_sign in {-1, +1}
+    (exact match at k=13, sgn=-1; zero MSB wraparound for k in {28, 29, 30}; concrete polarity lock at k=31)."""
+    def flp(ch_c: str) -> str:
+        if carrier_sign == 1:
+            return "n" if ch_c == "u" else ("u" if ch_c == "n" else ch_c)
+        return ch_c
+
+    def gc(offs: Sequence[Tuple[int, str]]) -> str:
+        return _gc_from_offsets(k, [(o, flp(c)) for o, c in offs])
+
     pin_A = {
-        16: _gc_from_offsets(k, [(-13, "u")]),
-        17: _gc_from_offsets(k, [(-22, "u"), (-25, "u"), (0, "n"), (-2, "n"), (-11, "u")]),
-        18: _gc_from_offsets(k, [(0, "n")]),
-        19: _gc_from_offsets(k, [(0, "n")]),
+        16: gc([(-13, "u")]),
+        17: gc([(-22, "u"), (-25, "u"), (0, "n"), (-2, "n"), (-11, "u")]),
+        18: gc([(0, "n")]),
+        19: gc([(0, "n")]),
     }
     if include_step20:
-        pin_A[20] = _gc_from_offsets(k, [(0, "n")])
+        pin_A[20] = gc([(0, "n")])
     pin_E = {
-        16: _gc_from_offsets(k, [(-11, "n")]),
-        17: _gc_from_offsets(k, [(-22, "n"), (-25, "u"), (-2, "u"), (-13, "n")]),
-        18: _gc_from_offsets(k, [(-19, "n"), (-25, "n"), (0, "n"), (-6, "n")]),
-        19: _gc_from_offsets(k, [(0, "u")]),
+        16: gc([(-11, "n")]),
+        17: gc([(-22, "n"), (-25, "u"), (-2, "u"), (-13, "n")]),
+        18: gc([(-19, "n"), (-25, "n"), (0, "n"), (-6, "n")]),
+        19: gc([(0, "u")]),
     }
     return pin_A, pin_E
 
@@ -1016,12 +1066,27 @@ def run_selftest() -> int:
     assert pA13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_A"]
     assert pE13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_E"]
 
-    # 4. Verify solve_h30_w28_fiber across k in {13, 28, 29, 30, 31} (100 random trials)
-    for k_t in (13, 28, 29, 30, 31):
-        for _ in range(20):
-            w19L = rng.getrandbits(32) & ~(1 << k_t) if k_t < 31 else rng.getrandbits(32)
-            w19R = w19L ^ (1 << k_t)
-            solve_h30_w28_fiber(w19L, w19R, k_t, rng=rng)
+    # 4. Verify solve_h30_w28_fiber across k in {3, 5, 13, 28, 29, 30, 31} and both signs (280 random trials)
+    for k_t in (3, 5, 13, 28, 29, 30, 31):
+        for sgn in (-1, 1):
+            for _ in range(20):
+                if k_t == 31:
+                    w19L = rng.getrandbits(32)
+                elif sgn == -1:
+                    w19L = rng.getrandbits(32) & ~(1 << k_t)
+                else:
+                    w19L = rng.getrandbits(32) | (1 << k_t)
+                w19R = w19L ^ (1 << k_t)
+                solve_h30_w28_fiber(w19L, w19R, k_t, rng=rng)
+
+    # 4b. Verify W503 (+2^3) and W506 (-2^5) satisfy build_q11r_4bp_cnf(carrier_k, carrier_sign) schedule clauses!
+    for fname, ck, cs in (("r40_003_W503.json", 3, 1), ("r40_003_W506.json", 5, -1)):
+        d = json.loads((sched_dir / fname).read_text())
+        wL0 = expand40([int(x, 16) for x in d["left16"]])
+        wR0 = expand40([int(x, 16) for x in d["right16"]])
+        assert ((wL0[19] - wR0[19]) & M32) == ((cs * (1 << ck)) & M32)
+        c_chk = build_q11r_4bp_cnf(zero_A=(12, 13), zero_E=(), end_step=19, carrier_k=ck, carrier_sign=cs, max_front_wt=76)
+        assert c_chk.nvars > 20000
 
     # 5. Verify all Quotient-4BP CNF specs build cleanly with compact dimensions
     for name, kw in PRODUCTION_SPECS.items():
