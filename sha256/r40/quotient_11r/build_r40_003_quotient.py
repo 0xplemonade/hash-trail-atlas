@@ -689,7 +689,8 @@ def build_q11r_4bp_cnf(
         c.reg_word(f"Ch_{t}", ChL, ChR)
         c.q_lines.append(f"c q_ch Ch_{t} E{t - 1} E{t - 2} E{t - 3}")
 
-        if t in (15, 16):
+        # W[15], W[16], and W[20] (= g20) are unconstrained common words (dW[t] = 0).
+        if t in (15, 16, 20):
             lhs_terms, rhs_terms = [], []
             if not (EL[t] is ER[t]):
                 lhs_terms.append(c.sub_word(EL[t], ER[t]))
@@ -715,7 +716,7 @@ def build_q11r_4bp_cnf(
     # 2-step Dual-E ('D') and Elim-E2 ('2') DeltaRels across i -> i+4
     for i in range(11, end_step - 3):
         ip = i + 4
-        w_tok = "" if ip in (15, 16) else f" -W{ip}"
+        w_tok = "" if ip in (15, 16, 20) else f" -W{ip}"
         c.q_lines.append(
             f"c q_delta D {i} +A{ip} -A{i} -A{i - 4} -S0_{ip} -Maj_{ip} +S0_{i} +Maj_{i} -S1_{ip} -Ch_{ip}{w_tok}"
         )
@@ -728,6 +729,35 @@ def build_q11r_4bp_cnf(
             pin_gc_word(c, EL[t], ER[t], pin_E[t])
 
     return c
+
+
+def _gc_from_offsets(k: int, offs: Sequence[Tuple[int, str]]) -> str:
+    chars = ["-"] * 32
+    for off, ch_c in offs:
+        b = (k + off) % 32
+        assert chars[31 - b] == "-", f"Bit collision at b={b} for k={k}"
+        chars[31 - b] = ch_c
+    return "".join(chars)
+
+
+def exact_r1_pins(k: int, include_step20: bool = True) -> Tuple[Dict[int, str], Dict[int, str]]:
+    """Rotation-covariant R1 carrier boundary for any k in 0..31 (exact match at k=13;
+    zero MSB wraparound for k in {28, 29, 30}; concrete n31/u31 polarity lock at k=31)."""
+    pin_A = {
+        16: _gc_from_offsets(k, [(-13, "u")]),
+        17: _gc_from_offsets(k, [(-22, "u"), (-25, "u"), (0, "n"), (-2, "n"), (-11, "u")]),
+        18: _gc_from_offsets(k, [(0, "n")]),
+        19: _gc_from_offsets(k, [(0, "n")]),
+    }
+    if include_step20:
+        pin_A[20] = _gc_from_offsets(k, [(0, "n")])
+    pin_E = {
+        16: _gc_from_offsets(k, [(-11, "n")]),
+        17: _gc_from_offsets(k, [(-22, "n"), (-25, "u"), (-2, "u"), (-13, "n")]),
+        18: _gc_from_offsets(k, [(-19, "n"), (-25, "n"), (0, "n"), (-6, "n")]),
+        19: _gc_from_offsets(k, [(0, "u")]),
+    }
+    return pin_A, pin_E
 
 
 PRODUCTION_SPECS = {
@@ -770,20 +800,28 @@ PRODUCTION_SPECS = {
         },
         end_step=19,
     ),
-    "Q11R_k29_zA12_14_q4bp": dict(
+    "Q11R_exactR1_k29_zA12_14_e20_q4bp": dict(
         zero_A=(12, 13, 14),
-        zero_E=(),
-        pin_A={19: "".join("n" if (31 - idx) == 29 else "-" for idx in range(32))},
-        pin_E={},
-        end_step=19,
+        zero_E=(20,),
+        pin_A=exact_r1_pins(29, include_step20=True)[0],
+        pin_E=exact_r1_pins(29, include_step20=True)[1],
+        end_step=20,
         carrier_k=29,
     ),
-    "Q11R_k31_zA12_14_q4bp": dict(
+    "Q11R_exactR1_k30_zA12_14_e20_q4bp": dict(
         zero_A=(12, 13, 14),
-        zero_E=(),
-        pin_A={19: "".join("x" if (31 - idx) == 31 else "-" for idx in range(32))},
-        pin_E={},
-        end_step=19,
+        zero_E=(20,),
+        pin_A=exact_r1_pins(30, include_step20=True)[0],
+        pin_E=exact_r1_pins(30, include_step20=True)[1],
+        end_step=20,
+        carrier_k=30,
+    ),
+    "Q11R_exactR1_k31_zA12_14_e20_q4bp": dict(
+        zero_A=(12, 13, 14),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(31, include_step20=True)[0],
+        pin_E=exact_r1_pins(31, include_step20=True)[1],
+        end_step=20,
         carrier_k=31,
     ),
 }
@@ -815,13 +853,18 @@ def run_selftest() -> int:
                 else:
                     assert fL[r] == fR[r]
 
-    # 3. Verify all 4 Quotient-4BP CNF specs build cleanly with compact dimensions
+    # 3. Verify exact_r1_pins(13) matches Q11R_exactR1_zA12_14_q4bp bit-for-bit
+    pA13, pE13 = exact_r1_pins(13, include_step20=False)
+    assert pA13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_A"]
+    assert pE13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_E"]
+
+    # 4. Verify all Quotient-4BP CNF specs build cleanly with compact dimensions
     for name, kw in PRODUCTION_SPECS.items():
         c = build_q11r_4bp_cnf(**kw)
-        assert 15000 <= c.nvars <= 22000, f"{name}: unexpected nvars={c.nvars}"
-        assert 85000 <= len(c.clauses) <= 135000, f"{name}: unexpected clauses={len(c.clauses)}"
+        assert 15000 <= c.nvars <= 24000, f"{name}: unexpected nvars={c.nvars}"
+        assert 85000 <= len(c.clauses) <= 145000, f"{name}: unexpected clauses={len(c.clauses)}"
         assert len(c.q_lines) >= 150, f"{name}: unexpected q_lines={len(c.q_lines)}"
-    print("[PASS] R40 r40-003 Quotient-11R selftest: s1_inv (1000x), 96-bit gauge lift on W503 & W506 (100x), and 4/4 Q4BP CNFs OK.")
+    print(f"[PASS] R40 r40-003 Quotient-11R selftest: s1_inv (1000x), 96-bit gauge lift on W503 & W506 (100x), exact_r1_pins(13) parity, and {len(PRODUCTION_SPECS)}/{len(PRODUCTION_SPECS)} Q4BP CNFs OK.")
     return 0
 
 
