@@ -1,0 +1,16 @@
+name: Verify Atlas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Independent Verification (158 SHA-256 Schedules + SFS & BLAKE3 Witnesses)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run zero-dependency atlas verifier
+        run: python3 verify_atlas.py
