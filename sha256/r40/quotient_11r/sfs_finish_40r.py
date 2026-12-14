@@ -232,6 +232,7 @@ static Cell parse_cell(const char *s) {
         else if (chv == 'n') { c.fixed_mask |= bit; c.xor_value |= bit; }
         else if (chv == '1') { c.fixed_mask |= bit; c.fixed_value |= bit; }
         else if (chv == '0') { c.fixed_mask |= bit; }
+        else if (chv == 'x') { c.xor_value |= bit; }
     }
     return c;
 }
@@ -383,7 +384,7 @@ int main(int argc, char **argv) {
             //   r=24: deterministic W[24]=g24 (exact core W[28], dW[29..39]==0 w.p. 1) -> test_free_run!
             for (int r = 20; r <= 22; ++r) {
                 int nnxt = 0;
-                int draws = (r == 21) ? 4096 : 256;
+                int draws = (r == 21) ? 32 : 256;
                 for (int p = 0; p < ncur && nnxt < POOL_MAX; ++p) {
                     RowTerms c = row_terms(&cur[p], r);
                     dp_table(&c, r, f);

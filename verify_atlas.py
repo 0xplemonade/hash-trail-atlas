@@ -180,7 +180,7 @@ def verify_sha256_r40() -> None:
         out = proc.stdout + proc.stderr
         assert "sorryAx" not in out and "Lean.ofReduceBool" not in out, f"Forbidden axiom in Lean output:\n{out}"
         nthm = len(re.findall(r"depends on axioms:|does not depend on any axioms", out))
-        assert nthm >= 14, f"Expected >= 14 checked Lean theorems, got {nthm}"
+        assert nthm >= 16, f"Expected >= 16 checked Lean theorems, got {nthm}"
         print(f"[PASS] SHA-256 R=40 Lean 4 pure-kernel proof: {lean_file.name} ({nthm} checked theorems, 0 sorry, 0 bv_decide, 0 native_decide)")
     else:
         print(f"[SKIP] Lean 4 binary not found in PATH (set LEAN_BIN to verify {lean_file.name})")

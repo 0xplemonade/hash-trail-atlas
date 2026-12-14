@@ -122,6 +122,145 @@ def rewind_to_cv(A5_8: Dict[int, int], E5_8: Dict[int, int], w0_8: Sequence[int]
     return [A[-1], A[-2], A[-3], A[-4], E[-1], E[-2], E[-3], E[-4]]
 
 
+def solve_h30_w28_fiber(
+    w19L: int,
+    w19R: int,
+    carrier_k: int,
+    rng: Optional[random.Random] = None,
+) -> Tuple[int, int]:
+    """Sample a carry-free `(WL[28], WR[28])` satisfying both `h35` (`dW[28] = -dW[19]`)
+    and `h30` (`ds1(W[28]) = ds1(W[19])`) from the exact 2^28 (or 2^29 at k=31) fiber."""
+    k = int(carrier_k)
+    assert 10 <= k < 32
+    assert (w19L ^ w19R) == (1 << k), "solve_h30_w28_fiber requires carry-free single-bit W[19]"
+    target_s1 = s1(w19L)
+    if rng is None:
+        w28L = (w19L | (1 << k)) if k < 31 else w19L
+    else:
+        w28L = rng.getrandbits(32)
+        if k < 31:
+            w28L |= 1 << k
+    # Three pairwise-independent control bits toggling exactly p1=(k-17)%32, p2=(k-19)%32, p3=k-10:
+    for p, ctrl in (
+        ((k - 17) % 32, (k + 2) % 32),
+        ((k - 19) % 32, (k + 30) % 32),
+        (k - 10, (k + 7) % 32),
+    ):
+        if ((s1(w28L) ^ target_s1) >> p) & 1:
+            w28L ^= 1 << ctrl
+    w28R = w28L ^ (1 << k)
+    assert ((w28L - w28R) & M32) == ((w19R - w19L) & M32), "h35 failed in solve_h30_w28_fiber"
+    assert ((s1(w28L) - s1(w28R)) & M32) == ((s1(w19L) - s1(w19R)) & M32), "h30 failed in solve_h30_w28_fiber"
+    return w28L, w28R
+
+
+def verify_and_lift_q11r(
+    meta_path: Path,
+    model_path: Path,
+    gauge: Tuple[int, int, int] = (0, 0, 0),
+    rng_seed: int = 0,
+    out_json: Optional[Path] = None,
+) -> dict:
+    """Parse a `shaman --model` SAT log on a Quotient-11R (`end_step=19` or `20`) CNF,
+    recover eliminated common words `W[15], W[16]` (and `W[20]`), rewind `A[5..6], E[5..6]`,
+    solve `(WL[28], WR[28])` on the `h30` fiber, lift to a full 40-round `r40-003` schedule
+    and shared SFS chaining value `IV`, verify bit-exact FIPS-180-4 replay across steps
+    `0..end_step`, and emit a `finish_sfs_from_head`-compatible `head_result.json`."""
+    meta = json.loads(Path(meta_path).read_text())
+    named: Dict[str, List[int]] = meta["named"]
+    kw = meta["kw"]
+    end_step = int(kw.get("end_step", 19))
+    carrier_k = int(kw.get("carrier_k", 13))
+
+    pos_vars = set()
+    for ln in Path(model_path).read_text(errors="ignore").splitlines():
+        if ln.startswith("v "):
+            for tok in ln.split()[1:]:
+                iv = int(tok)
+                if iv > 0:
+                    pos_vars.add(iv)
+
+    def rd(key: str) -> int:
+        return sum((1 << b) for b, v in enumerate(named[key]) if v in pos_vars)
+
+    def rd_pair(stem: str) -> Tuple[int, int]:
+        if stem in named:
+            v = rd(stem)
+            return v, v
+        return rd(f"{stem}L"), rd(f"{stem}R")
+
+    wL_act: Dict[int, int] = {}
+    wR_act: Dict[int, int] = {}
+    for r in (9, 10, 11, 12, 13, 14, 17, 18, 19, 25):
+        wL_act[r], wR_act[r] = rd_pair(f"W{r}")
+
+    AL: Dict[int, int] = {}
+    AR: Dict[int, int] = {}
+    EL: Dict[int, int] = {}
+    ER: Dict[int, int] = {}
+    for t in range(7, end_step + 1):
+        AL[t], AR[t] = rd_pair(f"A{t}")
+        EL[t], ER[t] = rd_pair(f"E{t}")
+
+    # Rewind Step 10 then Step 9 to recover common A[6], E[6], A[5], E[5]
+    for t in (10, 9):
+        t2L = (S0(AL[t - 1]) + maj(AL[t - 1], AL[t - 2], AL[t - 3])) & M32
+        t2R = (S0(AR[t - 1]) + maj(AR[t - 1], AR[t - 2], AR[t - 3])) & M32
+        t1L = (AL[t] - t2L) & M32
+        t1R = (AR[t] - t2R) & M32
+        aL_m4 = (EL[t] - t1L) & M32
+        aR_m4 = (ER[t] - t1R) & M32
+        assert aL_m4 == aR_m4, f"Step {t} rewind A[{t-4}] mismatch: {aL_m4:08x} != {aR_m4:08x}"
+        eL_m4 = (t1L - S1(EL[t - 1]) - ch(EL[t - 1], EL[t - 2], EL[t - 3]) - K40[t] - wL_act[t]) & M32
+        eR_m4 = (t1R - S1(ER[t - 1]) - ch(ER[t - 1], ER[t - 2], ER[t - 3]) - K40[t] - wR_act[t]) & M32
+        assert eL_m4 == eR_m4, f"Step {t} rewind E[{t-4}] mismatch: {eL_m4:08x} != {eR_m4:08x}"
+        AL[t - 4] = AR[t - 4] = aL_m4
+        EL[t - 4] = ER[t - 4] = eL_m4
+
+    # Recover eliminated common words W[15], W[16] (and W[20] if end_step >= 20)
+    common_w: Dict[int, int] = {}
+    elim_steps = (15, 16, 20) if end_step >= 20 else (15, 16)
+    for t in elim_steps:
+        wLt = (EL[t] - AL[t - 4] - EL[t - 4] - S1(EL[t - 1]) - ch(EL[t - 1], EL[t - 2], EL[t - 3]) - K40[t]) & M32
+        wRt = (ER[t] - AR[t - 4] - ER[t - 4] - S1(ER[t - 1]) - ch(ER[t - 1], ER[t - 2], ER[t - 3]) - K40[t]) & M32
+        assert wLt == wRt, f"Eliminated common W[{t}] mismatch: {wLt:08x} != {wRt:08x}"
+        common_w[t] = wLt
+
+    rng = random.Random(rng_seed) if rng_seed else None
+    wL_act[28], wR_act[28] = solve_h30_w28_fiber(wL_act[19], wR_act[19], carrier_k, rng=rng)
+    g20 = common_w.get(20, gauge[0])
+    g22, g24 = gauge[1], gauge[2]
+    fL, fR = lift_quotient_to_40r(wL_act, wR_act, common_w[15], common_w[16], g20, g22, g24)
+    assert fL[:9] == fR[:9], "Lifted W[0..8] not common!"
+
+    # Rewind shared S_8 backwards through rounds 8..0 to get shared chaining value IV
+    cv = rewind_to_cv({r: AL[r] for r in range(5, 9)}, {r: EL[r] for r in range(5, 9)}, fL[:9])
+
+    # Independent bit-exact FIPS-180-4 replay check across rounds 0..end_step
+    for lane_name, w_arr, A_exp, E_exp in (("L", fL, AL, EL), ("R", fR, AR, ER)):
+        A_sim = {-1: cv[0], -2: cv[1], -3: cv[2], -4: cv[3]}
+        E_sim = {-1: cv[4], -2: cv[5], -3: cv[6], -4: cv[7]}
+        for t in range(end_step + 1):
+            A_sim[t], E_sim[t] = sha_step(A_sim, E_sim, w_arr[t], t)
+            if t >= 5:
+                assert A_sim[t] == A_exp[t], f"{lane_name} A[{t}] replay mismatch!"
+                assert E_sim[t] == E_exp[t], f"{lane_name} E[{t}] replay mismatch!"
+
+    result = {
+        "verified_q11r_head": True,
+        "spec_name": meta.get("name", ""),
+        "carrier_k": carrier_k,
+        "end_step": end_step,
+        "replay": {
+            "cv": {"L": [f"{x:08x}" for x in cv], "R": [f"{x:08x}" for x in cv]},
+            "W": {"L": [f"{x:08x}" for x in fL], "R": [f"{x:08x}" for x in fR]},
+        },
+    }
+    if out_json is not None:
+        Path(out_json).write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def lift_quotient_to_40r(
     wL_act: Dict[int, int],
     wR_act: Dict[int, int],
@@ -819,6 +958,14 @@ PRODUCTION_SPECS = {
         end_step=20,
         carrier_k=29,
     ),
+    "Q11R_exactR1_k29_zA12_13_e20_q4bp": dict(
+        zero_A=(12, 13),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(29, include_step20=True)[0],
+        pin_E=exact_r1_pins(29, include_step20=True)[1],
+        end_step=20,
+        carrier_k=29,
+    ),
     "Q11R_exactR1_k30_zA11_13_e20_q4bp": dict(
         zero_A=(11, 12, 13),
         zero_E=(20,),
@@ -869,25 +1016,41 @@ def run_selftest() -> int:
     assert pA13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_A"]
     assert pE13 == PRODUCTION_SPECS["Q11R_exactR1_zA12_14_q4bp"]["pin_E"]
 
-    # 4. Verify all Quotient-4BP CNF specs build cleanly with compact dimensions
+    # 4. Verify solve_h30_w28_fiber across k in {13, 28, 29, 30, 31} (100 random trials)
+    for k_t in (13, 28, 29, 30, 31):
+        for _ in range(20):
+            w19L = rng.getrandbits(32) & ~(1 << k_t) if k_t < 31 else rng.getrandbits(32)
+            w19R = w19L ^ (1 << k_t)
+            solve_h30_w28_fiber(w19L, w19R, k_t, rng=rng)
+
+    # 5. Verify all Quotient-4BP CNF specs build cleanly with compact dimensions
     for name, kw in PRODUCTION_SPECS.items():
         c = build_q11r_4bp_cnf(**kw)
         assert 15000 <= c.nvars <= 24000, f"{name}: unexpected nvars={c.nvars}"
         assert 85000 <= len(c.clauses) <= 145000, f"{name}: unexpected clauses={len(c.clauses)}"
         assert len(c.q_lines) >= 150, f"{name}: unexpected q_lines={len(c.q_lines)}"
-    print(f"[PASS] R40 r40-003 Quotient-11R selftest: s1_inv (1000x), 96-bit gauge lift on W503 & W506 (100x), exact_r1_pins(13) parity, and {len(PRODUCTION_SPECS)}/{len(PRODUCTION_SPECS)} Q4BP CNFs OK.")
+    print(f"[PASS] R40 r40-003 Quotient-11R selftest: s1_inv (1000x), 96-bit gauge lift on W503 & W506 (100x), h30 W[28] fiber (100x), exact_r1_pins(13) parity, and {len(PRODUCTION_SPECS)}/{len(PRODUCTION_SPECS)} Q4BP CNFs OK.")
     return 0
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="R40 r40-003 Quotient-11R 4BP CNF builder & self-test")
+    ap = argparse.ArgumentParser(description="R40 r40-003 Quotient-11R 4BP CNF builder, lifter & self-test")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("selftest", help="Verify s1_inv, 96-bit gauge bijection on W503/W506, and Q4BP CNF generation")
-    em = sub.add_parser("emit", help="Emit all 4 Quotient-4BP CNFs + metadata JSONs for 0xplemonade/shaman")
+    sub.add_parser("selftest", help="Verify s1_inv, 96-bit gauge bijection on W503/W506, h30 W[28] fiber, and Q4BP CNFs")
+    em = sub.add_parser("emit", help="Emit all Quotient-4BP CNFs + metadata JSONs for 0xplemonade/shaman")
     em.add_argument("out_dir", type=Path, help="Output directory")
+    lf = sub.add_parser("lift", help="Verify and lift a shaman --model SAT log to head_result.json for sfs_finish_40r.py")
+    lf.add_argument("meta_json", type=Path)
+    lf.add_argument("model_log", type=Path)
+    lf.add_argument("out_json", type=Path)
+    lf.add_argument("--seed", type=int, default=0, help="Optional RNG seed for h30 W[28] fiber sampling")
     args = ap.parse_args()
     if args.cmd == "selftest":
         return run_selftest()
+    if args.cmd == "lift":
+        res = verify_and_lift_q11r(args.meta_json, args.model_log, rng_seed=args.seed, out_json=args.out_json)
+        print(f"[PASS] Verified & lifted {res['spec_name']} (k={res['carrier_k']}, end_step={res['end_step']}) -> {args.out_json}")
+        return 0
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name, kw in PRODUCTION_SPECS.items():
         c = build_q11r_4bp_cnf(**kw)
