@@ -7,9 +7,15 @@ Given ANY concrete 20-round SFS head solution (from pairspec/shaman on rounds=20
   - State at step 19 (A[16..19], E[16..19]) matching a pinA19 carrier-entry pattern (A[19]=E[19]=0)
 
 This tool:
-  1. Keeps W[9..19] and steps 9..19 100% FIXED, and uses a compiled C exact 3-carry automaton
-     sampler on carrier rows 20..24 (with dW[20..24] = 0) + free run 25..39 to find a full
-     40-round internal-state collision (st_40_L == st_40_R).
+  1. Keeps W[9..19] and steps 9..19 100% FIXED, and supports BOTH:
+     - **Gauge-locked `(g20, g22, g24)` mode (`--gauge`, default for `r40-003`):**
+       Uses the exact closed-form `W[21] <-> g24` double-`sigma_1^{-1}` bijection
+       (`W[23] = s1_inv(c23)` pinned by core `C`, `g20 = W[20]` and `g22 = W[22]` sampled
+       freely by the exact 3-carry DP, and `W[21]` sampled by 3-carry DP -> exact
+       `W[26] = s1_inv(c21 - W[21])` and `W[24] = g24 = s1_inv(W[26] - c26)`), locking
+       `W[25], W[28]` and the entire 11-round quiet tail `dW[27] = dW[29..39] = 0` with
+       probability 1!
+     - **Legacy unconstrained mode (`--free-w20-24`):** samples W[20..24] freely via 3-carry DP.
   2. Back-solves W[8], W[7], ..., W[0] bijectively from (W[9..24]) so W_L[0..8] == W_R[0..8]
      and W[9..19] remain 100% invariant.
   3. Rewinds the shared equal step-8 state S_8 backwards through rounds 8..0 using the new
@@ -19,7 +25,9 @@ This tool:
 """
 from __future__ import annotations
 
+import argparse
 import json
+import random
 import subprocess
 import sys
 import time
@@ -45,6 +53,53 @@ def s0(x: int) -> int:
 
 def s1(x: int) -> int:
     return ror(x, 17) ^ ror(x, 19) ^ (x >> 10)
+
+
+def _build_s1_inv_rows() -> list[int]:
+    cols = [s1(1 << j) for j in range(32)]
+    mat = [0] * 32
+    inv = [1 << i for i in range(32)]
+    for i in range(32):
+        row = 0
+        for j in range(32):
+            if (cols[j] >> i) & 1:
+                row |= 1 << j
+        mat[i] = row
+    for col in range(32):
+        piv = next(r for r in range(col, 32) if (mat[r] >> col) & 1)
+        mat[col], mat[piv] = mat[piv], mat[col]
+        inv[col], inv[piv] = inv[piv], inv[col]
+        for r in range(32):
+            if r != col and ((mat[r] >> col) & 1):
+                mat[r] ^= mat[col]
+                inv[r] ^= inv[col]
+    return inv
+
+
+S1_INV_ROWS = _build_s1_inv_rows()
+
+
+def s1_inv(y: int) -> int:
+    x = 0
+    for i in range(32):
+        if (S1_INV_ROWS[i] & y).bit_count() & 1:
+            x |= 1 << i
+    return x
+
+
+def r40_003_gauge_constants(wL: list[int]) -> tuple[int, int, int, int]:
+    """Compute exact core constants (c21, c23, c26, w23_pinned) from a valid r40-003 schedule."""
+    c23 = (wL[25] - wL[9] - s0(wL[10]) - wL[18]) & M32
+    c26 = (wL[19] + s0(wL[11]) + wL[10]) & M32
+    c21 = (wL[28] - s0(wL[13]) - wL[12]) & M32
+    return c21, c23, c26, s1_inv(c23)
+
+
+def w21_to_g24(w21: int, c21: int, c26: int) -> tuple[int, int]:
+    """Exact closed-form bijection W[21] -> (W[26], g24=W[24]) locking W[28] onto core C."""
+    w26 = s1_inv((c21 - w21) & M32)
+    g24 = s1_inv((w26 - c26) & M32)
+    return w26, g24
 
 
 def S0(x: int) -> int:
@@ -121,6 +176,33 @@ static inline u32 S1(u32 x) { return ror32(x, 6) ^ ror32(x, 11) ^ ror32(x, 25); 
 static inline u32 ch(u32 e, u32 f, u32 g) { return (e & f) ^ (~e & g); }
 static inline u32 maj(u32 a, u32 b, u32 c) { return (a & b) ^ (a & c) ^ (b & c); }
 static inline unsigned maj3(unsigned a, unsigned b, unsigned c) { return (a & b) | (a & c) | (b & c); }
+
+static u32 s1_inv_rows[32];
+static void init_s1_inv_rows(void) {
+    u32 mat[32], inv[32];
+    for (int i = 0; i < 32; ++i) { mat[i] = 0; inv[i] = 1u << i; }
+    for (int j = 0; j < 32; ++j) {
+        u32 col = s1(1u << j);
+        for (int i = 0; i < 32; ++i) if ((col >> i) & 1u) mat[i] |= (1u << j);
+    }
+    for (int col = 0; col < 32; ++col) {
+        int piv = col;
+        while (piv < 32 && !((mat[piv] >> col) & 1u)) ++piv;
+        u32 tm = mat[col]; mat[col] = mat[piv]; mat[piv] = tm;
+        u32 ti = inv[col]; inv[col] = inv[piv]; inv[piv] = ti;
+        for (int r = 0; r < 32; ++r) {
+            if (r != col && ((mat[r] >> col) & 1u)) { mat[r] ^= mat[col]; inv[r] ^= inv[col]; }
+        }
+    }
+    for (int i = 0; i < 32; ++i) s1_inv_rows[i] = inv[i];
+}
+static inline u32 s1_inv(u32 y) {
+    u32 x = 0;
+    for (int i = 0; i < 32; ++i) {
+        if (__builtin_parity(s1_inv_rows[i] & y)) x |= (1u << i);
+    }
+    return x;
+}
 
 static u64 rng_s[2] = {0x9e3779b97f4a7c15ULL, 0xd1b54a32d192ed03ULL};
 static inline u64 r64(void) {
@@ -264,13 +346,19 @@ static int test_free_run(const State *st) {
 
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
+    init_s1_inv_rows();
     FILE *fp = fopen(argv[1], "r");
     if (!fp) return 2;
     State base; memset(&base, 0, sizeof(base));
+    int gauge_mode = 0;
+    u32 c21 = 0, c26 = 0, w23_pin = 0;
     char line[256];
     while (fgets(line, sizeof(line), fp)) {
-        int r; u32 v1, v2; char pat[64];
-        if (sscanf(line, "w %d %x %x", &r, &v1, &v2) == 3) { base.wl[r] = v1; base.wr[r] = v2; }
+        int r; u32 v1, v2, v3; char pat[64];
+        if (sscanf(line, "gauge %x %x %x", &v1, &v2, &v3) == 3) {
+            gauge_mode = 1; c21 = v1; c26 = v2; w23_pin = v3;
+        }
+        else if (sscanf(line, "w %d %x %x", &r, &v1, &v2) == 3) { base.wl[r] = v1; base.wr[r] = v2; }
         else if (sscanf(line, "a %d %x %x", &r, &v1, &v2) == 3) { base.al[r] = v1; base.ar[r] = v2; }
         else if (sscanf(line, "e %d %x %x", &r, &v1, &v2) == 3) { base.el[r] = v1; base.er[r] = v2; }
         else if (sscanf(line, "ca %d %32s", &r, pat) == 2) { cell_a[r] = parse_cell(pat); }
@@ -286,6 +374,65 @@ int main(int argc, char **argv) {
     for (int round = 0; round < 50; ++round) {
         int ncur = 1; cur[0] = base;
         int ok = 1;
+        if (gauge_mode) {
+            // Exact (g20, g22, g24) gauge-locked finisher:
+            //   r=20: sample loop-free g20=W[20] via 3-carry DP
+            //   r=21: sample W[21] via 3-carry DP -> exact closed-form W[26]=s1_inv(c21-W[21]), W[24]=g24=s1_inv(W[26]-c26)
+            //   r=22: sample loop-free g22=W[22] via 3-carry DP
+            //   r=23: deterministic W[23]=w23_pin=s1_inv(c23) (exact core W[25], dW[27]==0 w.p. 1)
+            //   r=24: deterministic W[24]=g24 (exact core W[28], dW[29..39]==0 w.p. 1) -> test_free_run!
+            for (int r = 20; r <= 22; ++r) {
+                int nnxt = 0;
+                int draws = (r == 21) ? 4096 : 256;
+                for (int p = 0; p < ncur && nnxt < POOL_MAX; ++p) {
+                    RowTerms c = row_terms(&cur[p], r);
+                    dp_table(&c, r, f);
+                    if (f[0][0] <= 0.0) continue;
+                    for (int d = 0; d < draws && nnxt < POOL_MAX; ++d) {
+                        u32 xe = dp_sample(&c, r, f);
+                        State cand = cur[p];
+                        cand.el[r] = xe; cand.er[r] = xe + c.de;
+                        cand.al[r] = xe + c.cx; cand.ar[r] = cand.er[r] + c.cy;
+                        cand.wl[r] = cand.wr[r] = xe - c.rx;
+                        if (!cell_holds(cell_a[r], cand.al[r], cand.ar[r]) || !cell_holds(cell_e[r], cand.el[r], cand.er[r])) continue;
+                        if (r == 21) {
+                            u32 w26 = s1_inv(c21 - cand.wl[21]);
+                            cand.wl[24] = cand.wr[24] = s1_inv(w26 - c26);
+                        }
+                        if (r < 22) {
+                            RowTerms cnext = row_terms(&cand, r + 1);
+                            if (!addition_can_realize(cell_a[r+1], cnext.da) || !addition_can_realize(cell_e[r+1], cnext.de)) continue;
+                        } else {
+                            // r == 22 done: evaluate deterministic W[23]=w23_pin and W[24]=g24 immediately!
+                            RowTerms c23t = row_terms(&cand, 23);
+                            u32 xe23 = c23t.rx + w23_pin;
+                            cand.el[23] = xe23; cand.er[23] = xe23 + c23t.de;
+                            cand.al[23] = xe23 + c23t.cx; cand.ar[23] = cand.er[23] + c23t.cy;
+                            cand.wl[23] = cand.wr[23] = w23_pin;
+                            if (!cell_holds(cell_a[23], cand.al[23], cand.ar[23]) || !cell_holds(cell_e[23], cand.el[23], cand.er[23])) continue;
+                            RowTerms c24t = row_terms(&cand, 24);
+                            u32 xe24 = c24t.rx + cand.wl[24];
+                            cand.el[24] = xe24; cand.er[24] = xe24 + c24t.de;
+                            cand.al[24] = xe24 + c24t.cx; cand.ar[24] = cand.er[24] + c24t.cy;
+                            if (!cell_holds(cell_a[24], cand.al[24], cand.ar[24]) || !cell_holds(cell_e[24], cand.el[24], cand.er[24])) continue;
+                            if (test_free_run(&cand)) {
+                                printf("HIT %08x %08x %08x %08x %08x\n", cand.wl[20], cand.wl[21], cand.wl[22], cand.wl[23], cand.wl[24]);
+                                free(cur); free(nxt);
+                                return 0;
+                            }
+                            continue;
+                        }
+                        nxt[nnxt++] = cand;
+                        if (nnxt >= POOL_MAX) break;
+                    }
+                }
+                if (r < 22) {
+                    if (nnxt == 0) { ok = 0; break; }
+                    State *tmp = cur; cur = nxt; nxt = tmp; ncur = nnxt;
+                }
+            }
+            continue;
+        }
         for (int r = 20; r <= 23; ++r) {
             int nnxt = 0;
             int draws = (r == 21) ? 4096 : 256;
@@ -337,8 +484,14 @@ int main(int argc, char **argv) {
 
 
 def finish_sfs_from_head(head_result_json: Path, pin_a_20_24: dict[int, str],
-                         pin_e_20_24: dict[int, str], out_dir: Path) -> dict | None:
-    """Take a SATISFIABLE pairspec 20-round head result.json and produce a verified 40R SFS collision!"""
+                         pin_e_20_24: dict[int, str], out_dir: Path,
+                         gauge_locked: bool = True) -> dict | None:
+    """Take a SATISFIABLE pairspec 20-round head result.json and produce a verified 40R SFS collision!
+
+    When `gauge_locked=True` (default for `r40-003`), locks `W[23]=s1_inv(c23)` and uses the
+    exact closed-form `W[21] -> (W[26], g24=W[24])` bijection so `W[25], W[28]` and the entire
+    11-round quiet tail `dW[27]=dW[29..39]=0` hold with probability 1 across every trial.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     bin_p = out_dir / "sfs_finish"
     src_p = out_dir / "sfs_finish.c"
@@ -358,6 +511,9 @@ def finish_sfs_from_head(head_result_json: Path, pin_a_20_24: dict[int, str],
     assert all(A_L[r + 4] == A_R[r + 4] and E_L[r + 4] == E_R[r + 4] for r in range(5, 9)), "S_8 not equal!"
 
     spec_lines = []
+    if gauge_locked:
+        c21, _c23, c26, w23_pin = r40_003_gauge_constants(wL)
+        spec_lines.append(f"gauge {c21:08x} {c26:08x} {w23_pin:08x}")
     for r in range(9, 20):
         spec_lines.append(f"w {r} {wL[r]:08x} {wR[r]:08x}")
     for r in range(16, 20):
@@ -404,5 +560,48 @@ def finish_sfs_from_head(head_result_json: Path, pin_a_20_24: dict[int, str],
     }
 
 
+def run_selftest() -> int:
+    """Verify exact W[21] <-> (W[26], g24=W[24]) bijection + C compiler + W[23] pinning on W503 & W506."""
+    import tempfile
+    rng = random.Random(20261214)
+    sched_dir = Path(__file__).resolve().parent.parent / "schedules"
+    for fname in ("r40_003_W503.json", "r40_003_W506.json"):
+        d = json.loads((sched_dir / fname).read_text())
+        wL0 = expand40([int(x, 16) for x in d["left16"]])
+        wR0 = expand40([int(x, 16) for x in d["right16"]])
+        c21, _c23, c26, w23_pin = r40_003_gauge_constants(wL0)
+        assert w23_pin == wL0[23] == wR0[23]
+        for _ in range(50):
+            g20 = rng.getrandbits(32)
+            w21 = rng.getrandbits(32)
+            g22 = rng.getrandbits(32)
+            w26_exp, g24 = w21_to_g24(w21, c21, c26)
+            wLf = list(wL0[:20]) + [g20, w21, g22, w23_pin, g24]
+            wRf = list(wR0[:20]) + [g20, w21, g22, w23_pin, g24]
+            for w in (wLf, wRf):
+                for t in range(8, -1, -1):
+                    w[t] = (w[t + 16] - s1(w[t + 14]) - w[t + 9] - s0(w[t + 1])) & M32
+            assert wLf[:9] == wRf[:9], "W[0..8] rewind mismatch!"
+            eL = expand40(wLf[:16])
+            eR = expand40(wRf[:16])
+            assert eL[25] == wL0[25] and eR[25] == wR0[25], "W[25] lock failed!"
+            assert eL[26] == eR[26] == w26_exp, "W[26] lock failed!"
+            assert eL[27] == eR[27], "dW[27]==0 lock failed!"
+            assert eL[28] == wL0[28] and eR[28] == wR0[28], "W[28] lock failed!"
+            assert eL[29:40] == eR[29:40], "11-round quiet tail dW[29..39]==0 lock failed!"
+    with tempfile.TemporaryDirectory() as td:
+        src_p = Path(td) / "sfs_finish.c"
+        bin_p = Path(td) / "sfs_finish"
+        src_p.write_text(SFS_FINISH_C)
+        subprocess.run(["gcc", "-O3", "-Wall", "-Wextra", "-o", str(bin_p), str(src_p)], check=True)
+    print("[PASS] sfs_finish_40r selftest: W[21]<->g24 exact bijection on W503/W506 (100x) + C gauge engine compile OK.")
+    return 0
+
+
 if __name__ == "__main__":
-    print("sfs_finish_40r helper loaded OK.")
+    ap = argparse.ArgumentParser(description="40-step SHA-256 SFS gauge-locked finisher")
+    ap.add_argument("cmd", nargs="?", default="status", choices=["status", "selftest"])
+    args = ap.parse_args()
+    if args.cmd == "selftest":
+        sys.exit(run_selftest())
+    print("sfs_finish_40r helper loaded OK (run with `selftest` to verify gauge bijection & C compile).")
