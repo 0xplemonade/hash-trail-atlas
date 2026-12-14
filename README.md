@@ -2,7 +2,7 @@
 
 An open, independently verified atlas of **SHA-256** and **BLAKE3** differential message schedules, signed-difference characteristics, paired-lane specs, and concrete step-reduced collision witnesses discovered with **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)**.
 
-*(Kept in a dedicated companion repository so `0xplemonade/shaman` stays lean and focused on the solver/propagator toolkit. Note: 40-round SHA-256 schedules/trails are intentionally omitted from this public atlas.)*
+*(Kept in a dedicated companion repository so `0xplemonade/shaman` stays lean and focused on the solver/propagator toolkit. Note: 40-round SHA-256 schedules/trails are omitted from this public atlas for now.)*
 
 ---
 
