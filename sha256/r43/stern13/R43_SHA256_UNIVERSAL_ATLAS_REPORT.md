@@ -31,7 +31,7 @@ Scanning ALL $2^{43}$ binary message-schedule supports, `2,236,416` exact `GF(2)
 
 ## 2. Certified Universal `R = 43` LRAT Proof Table (All `9/9` C `lrat_check` `VERIFIED`)
 
-> **Proof Verification Scope:** `lrat_check.c` independently certifies pure-RUP (`rat = 0`) unsatisfiability of all 9 bundled `.cnf`/`.lrat` pairs under `proofs/` (checked automatically by `verify_r43_atlas.py` and `verify_atlas.py`), and both concrete 43-round witnesses under `witnesses/` are independently FIPS-180-4 replayed. The original Python emitter script that translated the `R = 43` schedule theorems into the 9 `.cnf` files is pending author follow-up.
+> **Proof Verification Scope:** `generate_r43_stern13_cnfs.py` independently regenerates all 9 bundled `.cnf` files under `proofs/` byte-for-byte from the FIPS-180-4 word-level closure axioms (and reproduces all 9 pure-RUP LRAT proofs from scratch via `--prove`), `lrat_check.c` independently certifies pure-RUP (`rat = 0`) unsatisfiability of all 9 `.cnf`/`.lrat` pairs, and both concrete 43-round witnesses under `witnesses/` are independently FIPS-180-4 replayed (all checked automatically by `verify_r43_atlas.py` and `verify_atlas.py`).
 
 | Proof File | Universal `R = 43` Claim Certified | Status | Pure RUP Steps | RAT | C `lrat_check` |
 |---|---|---|---:|---:|---|
