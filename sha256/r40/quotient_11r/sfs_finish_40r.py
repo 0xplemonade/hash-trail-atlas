@@ -503,6 +503,32 @@ int main(int argc, char **argv) {
 """
 
 
+def _gc_offsets(k: int, offs: list[tuple[int, str]]) -> str:
+    chars = ["-"] * 32
+    for off, ch_c in offs:
+        chars[31 - ((k + off) % 32)] = ch_c
+    return "".join(chars)
+
+
+def r1_tail_pins_20_24(k: int) -> tuple[dict[int, str], dict[int, str]]:
+    """Shared rotation-covariant Stage-2 (r=20..24) GC patterns for `exactR1(k)` + `lock_ew25`.
+
+    Leaves `ce 24 = "?" * (32 - k) + "-" * k` so `sfs_finish.c`'s `xor_mask` accepts both
+    carry-free `n_k` and multi-bit `E[24]` carry sheets across bits `k..31` (`dE[24] == -2^k`).
+    """
+    msb_ch = "x" if k == 31 else "n"
+    z = "-" * 32
+    pin_a = {20: _gc_offsets(k, [(0, msb_ch)]), 21: z, 22: z, 23: z, 24: z}
+    pin_e = {
+        20: z,
+        21: _gc_offsets(k, [(-25, "u"), (-13, "u"), (-12, "u")]),
+        22: z,
+        23: z,
+        24: "?" * (32 - k) + "-" * k,
+    }
+    return pin_a, pin_e
+
+
 def finish_sfs_from_head(head_result_json: Path, pin_a_20_24: dict[int, str],
                          pin_e_20_24: dict[int, str], out_dir: Path,
                          gauge_locked: bool = True) -> dict | None:

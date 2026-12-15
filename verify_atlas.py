@@ -169,15 +169,14 @@ def verify_sha256_r40() -> None:
             raise AssertionError(f"Unknown R=40 witness kind: {d['kind']}")
     print(f"[PASS] SHA-256 R=40 partial-window witnesses: {len(wits)}/{len(wits)} verified bit-exact (6R..9R full-40R + 10R S037a 19-step SFS)")
 
-    # 3. Quotient-11R + S10 40R builders + gauge bijection self-tests
-    subprocess.run(
-        [sys.executable, str(r40_dir / "quotient_11r/build_r40_003_quotient.py"), "selftest"],
-        check=True,
-    )
-    subprocess.run(
-        [sys.executable, str(r40_dir / "quotient_11r/build_s10_40r.py"), "selftest"],
-        check=True,
-    )
+    # 3. Quotient-11R + r40-003 full40r + S10 full40r + sfs_finish_40r self-tests
+    for script in (
+        "quotient_11r/build_r40_003_quotient.py",
+        "quotient_11r/build_r40_003_full40r.py",
+        "quotient_11r/build_s10_40r.py",
+        "quotient_11r/sfs_finish_40r.py",
+    ):
+        subprocess.run([sys.executable, str(r40_dir / script), "selftest"], check=True)
 
     # 4. Pure-kernel Lean 4 R=40 proof check (when Lean 4 is installed)
     lean_bin = os.environ.get("LEAN_BIN") or shutil.which("lean")

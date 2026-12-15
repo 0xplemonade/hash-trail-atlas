@@ -576,8 +576,7 @@ def build_q11r_4bp_cnf(
     carrier_k: int = 13,
     carrier_sign: int = -1,
     max_front_wt: Optional[int] = None,
-    ew25_compat: bool = False,
-    ew25_strict_e22_23: bool = False,
+    lock_ew25: bool = False,
 ) -> Quotient4BPCnf:
     """Build the exact `r40-003` (`carrier_k` in 0..31, `carrier_sign` in {-1, +1}) Quotient-11R / 10R native 4BP CNF."""
     pin_A = dict(pin_A or {})
@@ -911,34 +910,64 @@ def build_q11r_4bp_cnf(
         if t in pin_E:
             pin_gc_word(c, EL[t], ER[t], pin_E[t])
 
-    if ew25_compat:
-        assert end_step >= 20, "ew25_compat requires end_step >= 20 (uses A[17..20])"
-        # Necessary Round 21..27 state-closure bridge tying Stage-1 A[17..20] directly to dW[25]:
-        #   dE[21] = dA[17] - dT2[21],  dE[24] = -dW[28] = dW19_const (arbitrary carries),
-        #   dE[21] + dS1(E[24]) + dCh(E[24], E[23], E[22]) + dW[25] == 0 (mod 2^32).
-        # Eliminates >99.999% of Stage-1 schedules whose dW[25] cannot close Round 25 in Stage 2
-        # (e.g., enforces dW[25] == 0 mod 2^(k-25) for k in {28..31} under exactR1).
-        dT2_21 = c.sub_word(
-            c.add2(c.S0_word(AL[20]), c.maj_word(AL[20], AL[19], AL[18])),
-            c.add2(c.S0_word(AR[20]), c.maj_word(AR[20], AR[19], AR[18])),
+    if lock_ew25:
+        assert sgn == -1 or k == 31, "lock_ew25 R1 tail pins require -2^k (or k=31)"
+        # Native 4BP Round-25 ew[25] closure with E22_tail=E23_tail common and free E24_tail
+        # carries across bits k..31 (dE[24] == -2^k mod 2^32), registered with q_S1, q_ch,
+        # and q_delta so shaman's 4BP propagator directly propagates Round 25 into W[25].
+        E21L = c.word("E21_tailL")
+        E21R = list(E21L)
+        for off in (-25, -13, -12):
+            b = (k + off) % 32
+            c.clauses.append([E21L[b]])
+            vr = c.var()
+            c.clauses.append([-vr])
+            E21R[b] = vr
+        c.named["E21_tailR"] = E21R
+        c.reg_word("E21_tail", E21L, E21R)
+
+        # Tie Stage-1 A[17..20] directly to E21_tail when end_step >= 20 (3 parity conditions on A[20])
+        if end_step >= 20:
+            dT2_21 = c.sub_word(
+                c.add2(c.S0_word(AL[20]), c.maj_word(AL[20], AL[19], AL[18])),
+                c.add2(c.S0_word(AR[20]), c.maj_word(AR[20], AR[19], AR[18])),
+            )
+            c.eq_word(c.sub_word(c.sub_word(AL[17], AR[17]), dT2_21), c.sub_word(E21L, E21R))
+
+        E22 = c.word("E22_tail")
+        E23 = c.word("E23_tail")
+        c.reg_word("E22_tail", E22, E22)
+        c.reg_word("E23_tail", E23, E23)
+
+        # Share bits 0..k-1 (dv=0), flip bit k, allow carries across k+1..31 for dE24 == -2^k
+        E24L = c.word("E24_tailL")
+        E24R = list(E24L)
+        for b in range(k, 32):
+            E24R[b] = c.var()
+        c.neq(E24L[k], E24R[k])
+        if k < 31:
+            c.assert_add_eq(E24R, c.const_word((-(1 << k)) & M32), E24L)
+        c.named["E24_tailR"] = E24R
+        c.reg_word("E24_tail", E24L, E24R)
+
+        S1_25L, S1_25R = c.S1_word(E24L), c.S1_word(E24R)
+        c.reg_word("S1_25_tail", S1_25L, S1_25R)
+        c.q_lines.append("c q_S1 S1_25_tail E24_tail")
+
+        Ch_25L, Ch_25R = c.ch_word(E24L, E23, E22), c.ch_word(E24R, E23, E22)
+        c.reg_word("Ch_25_tail", Ch_25L, Ch_25R)
+        c.q_lines.append("c q_ch Ch_25_tail E24_tail E23_tail E22_tail")
+
+        c.eq_word(
+            c.add_multi([
+                c.sub_word(E21L, E21R),
+                c.sub_word(S1_25L, S1_25R),
+                c.sub_word(Ch_25L, Ch_25R),
+                dW[25],
+            ]),
+            c.const_word(0),
         )
-        dE21 = c.sub_word(c.sub_word(AL[17], AR[17]), dT2_21)
-        E26, E25 = c.word(), c.word()
-        E24L, E24R = c.word("E24L"), c.word("E24R")
-        c.assert_add_eq(E24R, c.const_word(dW19_const), E24L)
-        if ew25_strict_e22_23:
-            E23L = E23R = c.word("E23L")
-            E22L = E22R = c.word("E22L")
-        else:
-            dE23 = c.sub_word(c.ch_word(E26, E25, E24R), c.ch_word(E26, E25, E24L))
-            E23L, E23R = c.word("E23L"), c.word("E23R")
-            c.assert_add_eq(E23R, dE23, E23L)
-            dE22 = c.sub_word(c.ch_word(E25, E24R, E23R), c.ch_word(E25, E24L, E23L))
-            E22L, E22R = c.word("E22L"), c.word("E22R")
-            c.assert_add_eq(E22R, dE22, E22L)
-        dS1_25 = c.sub_word(c.S1_word(E24L), c.S1_word(E24R))
-        dCh_25 = c.sub_word(c.ch_word(E24L, E23L, E22L), c.ch_word(E24R, E23R, E22R))
-        c.eq_word(c.add_multi([dE21, dS1_25, dCh_25, dW[25]]), c.const_word(0))
+        c.q_lines.append("c q_delta 7 25 +E21_tail +S1_25_tail +Ch_25_tail +W25")
 
     return c
 
@@ -1063,8 +1092,8 @@ PRODUCTION_SPECS = {
         end_step=20,
         carrier_k=31,
     ),
-    # Round-25 ew[25]-locked variants: directly couple Stage-1 A[17..20] to dW[25]
-    # via the exact Round 21..27 state bridge (allowing multi-carry E[24] & active E[22..23]).
+    # Round-25 ew[25]-locked variants: native 4BP q_S1/q_ch/q_delta Round-25 bridge
+    # with E22_tail=E23_tail common and free E24_tail carries across bits k..31.
     "Q11R_exactR1_k29_zA11_13_e20_ew25_q4bp": dict(
         zero_A=(11, 12, 13),
         zero_E=(20,),
@@ -1072,7 +1101,7 @@ PRODUCTION_SPECS = {
         pin_E=exact_r1_pins(29, include_step20=True)[1],
         end_step=20,
         carrier_k=29,
-        ew25_compat=True,
+        lock_ew25=True,
     ),
     "Q11R_exactR1_k29_zA12_13_e20_ew25_q4bp": dict(
         zero_A=(12, 13),
@@ -1081,7 +1110,7 @@ PRODUCTION_SPECS = {
         pin_E=exact_r1_pins(29, include_step20=True)[1],
         end_step=20,
         carrier_k=29,
-        ew25_compat=True,
+        lock_ew25=True,
     ),
     "Q11R_exactR1_k30_zA11_13_e20_ew25_q4bp": dict(
         zero_A=(11, 12, 13),
@@ -1090,7 +1119,7 @@ PRODUCTION_SPECS = {
         pin_E=exact_r1_pins(30, include_step20=True)[1],
         end_step=20,
         carrier_k=30,
-        ew25_compat=True,
+        lock_ew25=True,
     ),
     "Q11R_exactR1_k31_zA11_13_e20_ew25_q4bp": dict(
         zero_A=(11, 12, 13),
@@ -1099,7 +1128,7 @@ PRODUCTION_SPECS = {
         pin_E=exact_r1_pins(31, include_step20=True)[1],
         end_step=20,
         carrier_k=31,
-        ew25_compat=True,
+        lock_ew25=True,
     ),
 }
 
