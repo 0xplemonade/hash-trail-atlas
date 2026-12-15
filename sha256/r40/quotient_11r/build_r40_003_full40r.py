@@ -128,10 +128,15 @@ def build_r40_full40r_4bp_cnf(
     wR: Sequence[int],
     zero_A: Iterable[int] = (11, 12, 13),
     end_step: int = 28,
+    zero_E: Iterable[int] = (),
+    pin_a20_lo_zero: int = 0,
 ) -> Quotient4BPCnf:
     """Build the exact single-stage fixed-core r40-003 native 4BP CNF (no exactR1 pins).
     - `end_step == 28`: encodes the full 40-round SHA-256 SFS collision (Steps 9..28).
     - `11 <= end_step <= 24`: encodes a truncated front-window benchmark.
+    - `zero_E`: optional steps `t` in `11..state_hi` where `E_L[t] == E_R[t]` is unified (e.g. `(22, 23)`
+      together with `18, 19 in zero_A` and `pin_a20_lo_zero=k` for the `Z1819` bypass tail).
+    - `pin_a20_lo_zero`: when `> 0` and `20 <= state_hi`, pins `A_L[20][b] == A_R[20][b]` for `0 <= b < pin_a20_lo_zero`.
     """
     assert end_step == 28 or (11 <= end_step <= 24), f"Unsupported end_step={end_step}"
     w23_pin, c26, _c27, c21 = r40_003_core_constants(wL, wR)
@@ -143,6 +148,10 @@ def build_r40_full40r_4bp_cnf(
         assert 9 <= z <= state_hi, f"Invalid zero_A index {z} for state_hi={state_hi}"
     if full40:
         zero_A_set.update((21, 22, 23, 24))
+    zero_E_set = set(zero_E)
+    for z in zero_E_set:
+        assert 11 <= z <= state_hi, f"Invalid zero_E index {z} for state_hi={state_hi}"
+    assert 0 <= pin_a20_lo_zero <= 32, f"Invalid pin_a20_lo_zero={pin_a20_lo_zero}"
 
     c = Quotient4BPCnf()
 
@@ -257,8 +266,15 @@ def build_r40_full40r_4bp_cnf(
         T2L = c.add2(S0L, MajL)
         T2R = T2L if same_maj else c.add2(S0R, MajR)
 
-        EL[t] = [c._pos_var(x) for x in c.sub_word(c.add2(AL[t], AL[t - 4]), T2L)]
-        ER[t] = [c._pos_var(x) for x in c.sub_word(c.add2(AR[t], AR[t - 4]), T2R)]
+        same_e = (AL[t] is AR[t]) and (AL[t - 4] is AR[t - 4]) and same_maj
+        if same_e or (t in zero_E_set):
+            EL[t] = [c._pos_var(x) for x in c.sub_word(c.add2(AL[t], AL[t - 4]), T2L)]
+            ER[t] = EL[t]
+            if not same_e:
+                c.eq_word(EL[t], c.sub_word(c.add2(AR[t], AR[t - 4]), T2R))
+        else:
+            EL[t] = [c._pos_var(x) for x in c.sub_word(c.add2(AL[t], AL[t - 4]), T2L)]
+            ER[t] = [c._pos_var(x) for x in c.sub_word(c.add2(AR[t], AR[t - 4]), T2R)]
         c.named[f"E{t}L"] = EL[t]
         c.named[f"E{t}R"] = ER[t]
         c.reg_word(f"E{t}", EL[t], ER[t])
@@ -306,6 +322,10 @@ def build_r40_full40r_4bp_cnf(
         w_tok = f" -W{ip}" if ip in R40_003_SUPPORT else ""
         c.q_lines.append(f"c q_delta D {i} +A{ip} -A{i} -A{i - 4} -S0_{ip} -Maj_{ip} +S0_{i} +Maj_{i} -S1_{ip} -Ch_{ip}{w_tok}")
         c.q_lines.append(f"c q_delta 2 {i} +E{ip} -A{i}<<1 -A{i - 4} +S0_{i} +Maj_{i} -S1_{ip} -Ch_{ip}{w_tok}")
+
+    if pin_a20_lo_zero > 0 and 20 <= state_hi and not (AL[20] is AR[20]):
+        for b in range(pin_a20_lo_zero):
+            c.eq(AL[20][b], AR[20][b])
 
     if full40:
         dW19_c = (wL[19] - wR[19]) & M32
@@ -456,8 +476,12 @@ def run_selftest() -> int:
                     assert fL[r] == actL[r] and fR[r] == actR[r]
                 else:
                     assert fL[r] == fR[r]
-        for zA in ((11, 12, 13), (12, 13)):
-            c = build_r40_full40r_4bp_cnf(wL0, wR0, zero_A=zA, end_step=28)
+        for zA, zE, lo20 in [
+            ((11, 12, 13), (), 0),
+            ((12, 13), (), 0),
+            ((11, 12, 13, 18, 19), (22, 23), ((wL0[19] - wR0[19]) & M32 & -((wL0[19] - wR0[19]) & M32)).bit_length() - 1),
+        ]:
+            c = build_r40_full40r_4bp_cnf(wL0, wR0, zero_A=zA, end_step=28, zero_E=zE, pin_a20_lo_zero=max(0, lo20))
             assert 20000 <= c.nvars <= 30000, f"{fname} zA={zA}: nvars={c.nvars}"
             assert 115000 <= len(c.clauses) <= 185000, f"{fname} zA={zA}: clauses={len(c.clauses)}"
             assert len(c.q_lines) >= 240, f"{fname} zA={zA}: q_lines={len(c.q_lines)}"
@@ -489,19 +513,25 @@ def main() -> int:
 
     wL, wR = load_r40_schedule(args.sched_json)
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    dw19 = (wL[19] - wR[19]) & M32
+    tz19 = (dw19 & -dw19).bit_length() - 1 if dw19 else 0
     specs = [
-        (f"{args.prefix}_full40r_zA11_13", (11, 12, 13), 28),
-        (f"{args.prefix}_full40r_zA12_13", (12, 13), 28),
-        (f"{args.prefix}_full40r_zA_none", (), 28),
+        (f"{args.prefix}_full40r_zA11_13",       (11, 12, 13),         (),       0,    28),
+        (f"{args.prefix}_full40r_zA12_13",       (12, 13),             (),       0,    28),
+        (f"{args.prefix}_full40r_zA11_13_Z1819", (11, 12, 13, 18, 19), (22, 23), tz19, 28),
+        (f"{args.prefix}_full40r_zA12_13_Z1819", (12, 13, 18, 19),     (22, 23), tz19, 28),
+        (f"{args.prefix}_full40r_zA_none",       (),                   (),       0,    28),
     ]
-    for name, zA, es in specs:
-        c = build_r40_full40r_4bp_cnf(wL, wR, zero_A=zA, end_step=es)
+    for name, zA, zE, lo20, es in specs:
+        c = build_r40_full40r_4bp_cnf(wL, wR, zero_A=zA, end_step=es, zero_E=zE, pin_a20_lo_zero=lo20)
         p = args.out_dir / f"{name}.cnf"
         c.write_with_q(p, order=40, state_steps=es + 1)
         (args.out_dir / f"{name}.meta.json").write_text(json.dumps({
             "name": name,
             "schedule": str(args.sched_json.name),
             "zero_A": list(zA),
+            "zero_E": list(zE),
+            "pin_a20_lo_zero": lo20,
             "end_step": es,
             "W_L": [f"{x:08x}" for x in wL],
             "W_R": [f"{x:08x}" for x in wR],

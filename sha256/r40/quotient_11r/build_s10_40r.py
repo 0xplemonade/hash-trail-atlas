@@ -489,6 +489,7 @@ def main() -> int:
         (f"{stem}_full40r_zA12_13", (12, 13), 28),
         (f"{stem}_full40r_zA12_14", (12, 13, 14), 28),
         (f"{stem}_full40r_zA15_17", (15, 16, 17), 28),
+        (f"{stem}_full40r_zA16_18", (16, 17, 18), 28),
     ]
     for name, zA, es in specs:
         c = build_s10_state_4bp_cnf(wL, wR, zero_A=zA, end_step=es)
