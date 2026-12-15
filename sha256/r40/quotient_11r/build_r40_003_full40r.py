@@ -130,13 +130,19 @@ def build_r40_full40r_4bp_cnf(
     end_step: int = 28,
     zero_E: Iterable[int] = (),
     pin_a20_lo_zero: int = 0,
+    unlock_w28: bool = False,
+    add_k29_invariants: bool = False,
 ) -> Quotient4BPCnf:
     """Build the exact single-stage fixed-core r40-003 native 4BP CNF (no exactR1 pins).
     - `end_step == 28`: encodes the full 40-round SHA-256 SFS collision (Steps 9..28).
     - `11 <= end_step <= 24`: encodes a truncated front-window benchmark.
-    - `zero_E`: optional steps `t` in `11..state_hi` where `E_L[t] == E_R[t]` is unified (e.g. `(22, 23)`
-      together with `18, 19 in zero_A` and `pin_a20_lo_zero=k` for the `Z1819` bypass tail).
+    - `zero_E`: optional steps `t` in `11..state_hi` where `E_L[t] == E_R[t]` is unified.
     - `pin_a20_lo_zero`: when `> 0` and `20 <= state_hi`, pins `A_L[20][b] == A_R[20][b]` for `0 <= b < pin_a20_lo_zero`.
+    - `unlock_w28`: when True (full40 only), unlocks `W[28]` onto its exact `h30/h35` fiber
+      (`dW[28] = wL[28] - wR[28]`, `ds1(W[28]) = ds1(W[19])`, `17 * 2^24 ~= 2^28.09` solutions)
+      and dynamically links `W[21] = W[28]_L - s0(W[13]_L) - W[12]_L - s1(W[26])`.
+    - `add_k29_invariants`: when True (k=29 `r40_003_k29_f40` with `18, 19 in zero_A` and `pin_a20_lo_zero == 29`),
+      injects the 25 universally-proved forced constant bits on `dA[17]` (10 bits) and `dE[21]` (15 bits).
     """
     assert end_step == 28 or (11 <= end_step <= 24), f"Unsupported end_step={end_step}"
     w23_pin, c26, _c27, c21 = r40_003_core_constants(wL, wR)
@@ -160,15 +166,28 @@ def build_r40_full40r_4bp_cnf(
     dW: Dict[int, List[int]] = {}
     active_steps = [r for r in R40_003_SUPPORT if r <= (28 if full40 else end_step)]
     for t in active_steps:
-        WL[t] = c.const_word(wL[t])
-        WR[t] = c.const_word(wR[t])
-        dW[t] = c.const_word((wL[t] - wR[t]) & M32)
-        c.reg_word(f"W{t}", WL[t], WR[t])
-        c.q_lines.append(f"c q_map W {t} W{t}")
+        if t == 28 and unlock_w28 and full40:
+            W28L, W28R = c.word("W28L"), c.word("W28R")
+            dW28 = c.const_word((wL[28] - wR[28]) & M32)
+            c.assert_add_eq(W28R, dW28, W28L)
+            # Exact h30 condition: ds1(W[28]) == -dW[14] == ds1(W[19]) (exact 17 * 2^24 fiber!)
+            c.eq_word(
+                c.sub_word(c.s1_word(W28L), c.s1_word(W28R)),
+                c.const_word((s1(wL[19]) - s1(wR[19])) & M32),
+            )
+            WL[28], WR[28], dW[28] = W28L, W28R, dW28
+            c.reg_word("W28", W28L, W28R)
+            c.q_lines.append("c q_map W 28 W28")
+        else:
+            WL[t] = c.const_word(wL[t])
+            WR[t] = c.const_word(wR[t])
+            dW[t] = c.const_word((wL[t] - wR[t]) & M32)
+            c.reg_word(f"W{t}", WL[t], WR[t])
+            c.q_lines.append(f"c q_map W {t} W{t}")
 
     if full40:
         # W[23] is fixed common by the core; W[24] -> W[26] -> W[21] is a 32-bit bijective chain;
-        # W[15], W[16], W[20], W[22] are projected out completely (diff equations only).
+        # when unlock_w28=True, W[21] links dynamically to W[28]_L on its exact h30/h35 fiber (+28.09 bits!).
         W23 = c.const_word(w23_pin)
         WL[23] = WR[23] = W23
         c.named["W23"] = W23
@@ -177,7 +196,11 @@ def build_r40_full40r_4bp_cnf(
 
         W24 = c.word("W24")
         W26 = [c._pos_var(x) for x in c.add_const(c.s1_word(W24), c26)]
-        W21 = [c._pos_var(x) for x in c.sub_word(c.const_word(c21), c.s1_word(W26))]
+        if unlock_w28:
+            c21_base = (-s0(wL[13]) - wL[12]) & M32
+            W21 = [c._pos_var(x) for x in c.sub_word(c.add_const(WL[28], c21_base), c.s1_word(W26))]
+        else:
+            W21 = [c._pos_var(x) for x in c.sub_word(c.const_word(c21), c.s1_word(W26))]
         c.named["W26"] = W26
         c.named["W21"] = W21
         for t, wt in ((21, W21), (24, W24), (26, W26)):
@@ -377,6 +400,19 @@ def build_r40_full40r_4bp_cnf(
         c.eq_word(c.add2(c.sub_word(EL[23], ER[23]), c.sub_word(Ch_27L, Ch_27R)), c.const_word(0))
         c.q_lines.append("c q_delta 7 27 +E23 +Ch_27")
 
+        # Universal k=29 r40_003_k29_f40 Z1819 mod-2^29 forced bit invariants (pure algebraic consequences!)
+        if add_k29_invariants:
+            assert ((wL[25] - wR[25]) & M32) == 0x1C1AEC65 and ((wL[19] - wR[19]) & M32) == 0xE0000000
+            assert 18 in zero_A_set and 19 in zero_A_set and pin_a20_lo_zero == 29
+            dA17 = c.sub_word(AL[17], AR[17])
+            for b in range(32):
+                if (0x0801E01F >> b) & 1:
+                    c.clauses.append([dA17[b] if ((0x0800000B >> b) & 1) else -dA17[b]])
+            dE21 = c.sub_word(EL[21], ER[21])
+            for b in range(32):
+                if (0x1807F81F >> b) & 1:
+                    c.clauses.append([dE21[b] if ((0x0001100B >> b) & 1) else -dE21[b]])
+
     return c
 
 
@@ -476,17 +512,50 @@ def run_selftest() -> int:
                     assert fL[r] == actL[r] and fR[r] == actR[r]
                 else:
                     assert fL[r] == fR[r]
-        for zA, zE, lo20 in [
-            ((11, 12, 13), (), 0),
-            ((12, 13), (), 0),
-            ((11, 12, 13, 18, 19), (22, 23), ((wL0[19] - wR0[19]) & M32 & -((wL0[19] - wR0[19]) & M32)).bit_length() - 1),
+        dw19 = (wL0[19] - wR0[19]) & M32
+        tz19 = (dw19 & -dw19).bit_length() - 1 if dw19 else 0
+        is_k29_f40 = ((wL0[25] - wR0[25]) & M32) == 0x1C1AEC65 and dw19 == 0xE0000000
+        # Verify unlocked W[28] h30/h35 fiber bijection: modifying W[28] along ds1(W[28]) == ds1(W[19])
+        # and adjusting W[21] preserves all 40-round r40-003 message-schedule differences.
+        dw28 = (wL0[28] - wR0[28]) & M32
+        target_ds1 = (s1(wL0[19]) - s1(wR0[19])) & M32
+        c21_base = (-s0(wL0[13]) - wL0[12]) & M32
+        fiber_checked = 0
+        for _ in range(2000):
+            cand_w28L = rng.getrandbits(32)
+            cand_w28R = (cand_w28L - dw28) & M32
+            if ((s1(cand_w28L) - s1(cand_w28R)) & M32) != target_ds1:
+                continue
+            actL_u = dict(actL)
+            actR_u = dict(actR)
+            actL_u[28], actR_u[28] = cand_w28L, cand_w28R
+            g = {r: rng.getrandbits(32) for r in R40_FREE_GAUGE_5}
+            fL, fR = lift_r40_gauge5_40r(actL_u, actR_u, g)
+            assert fL[28] == cand_w28L and fR[28] == cand_w28R
+            assert fL[21] == fR[21] == ((cand_w28L + c21_base - s1(fL[26])) & M32)
+            for r in range(40):
+                if r in R40_003_SUPPORT:
+                    assert ((fL[r] - fR[r]) & M32) == ((wL0[r] - wR0[r]) & M32)
+                else:
+                    assert fL[r] == fR[r]
+            fiber_checked += 1
+            if fiber_checked >= 5:
+                break
+        assert fiber_checked >= 1, f"{fname}: failed to sample unlocked W[28] fiber"
+        for zA, zE, lo20, uw28, k29inv in [
+            ((11, 12, 13), (), 0, False, False),
+            ((12, 13), (), 0, True, False),
+            ((11, 12, 13, 18, 19), (), tz19, True, is_k29_f40),
         ]:
-            c = build_r40_full40r_4bp_cnf(wL0, wR0, zero_A=zA, end_step=28, zero_E=zE, pin_a20_lo_zero=max(0, lo20))
-            assert 20000 <= c.nvars <= 30000, f"{fname} zA={zA}: nvars={c.nvars}"
-            assert 115000 <= len(c.clauses) <= 185000, f"{fname} zA={zA}: clauses={len(c.clauses)}"
+            c = build_r40_full40r_4bp_cnf(
+                wL0, wR0, zero_A=zA, end_step=28, zero_E=zE, pin_a20_lo_zero=max(0, lo20),
+                unlock_w28=uw28, add_k29_invariants=k29inv,
+            )
+            assert 20000 <= c.nvars <= 31000, f"{fname} zA={zA}: nvars={c.nvars}"
+            assert 115000 <= len(c.clauses) <= 190000, f"{fname} zA={zA}: clauses={len(c.clauses)}"
             assert len(c.q_lines) >= 240, f"{fname} zA={zA}: q_lines={len(c.q_lines)}"
             checked += 1
-    print(f"[PASS] R40 r40-003 full40r selftest: 160-bit 5-word gauge bijection (120x across 3 schedules) & {checked}/{checked} end-to-end 4BP CNFs OK.")
+    print(f"[PASS] R40 r40-003 full40r selftest: 160-bit 5-word gauge + unlocked-W28 fiber & {checked}/{checked} end-to-end 4BP CNFs OK.")
     return 0
 
 
@@ -515,15 +584,19 @@ def main() -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     dw19 = (wL[19] - wR[19]) & M32
     tz19 = (dw19 & -dw19).bit_length() - 1 if dw19 else 0
+    is_k29_f40 = ((wL[25] - wR[25]) & M32) == 0x1C1AEC65 and dw19 == 0xE0000000
     specs = [
-        (f"{args.prefix}_full40r_zA11_13",       (11, 12, 13),         (),       0,    28),
-        (f"{args.prefix}_full40r_zA12_13",       (12, 13),             (),       0,    28),
-        (f"{args.prefix}_full40r_zA11_13_Z1819", (11, 12, 13, 18, 19), (22, 23), tz19, 28),
-        (f"{args.prefix}_full40r_zA12_13_Z1819", (12, 13, 18, 19),     (22, 23), tz19, 28),
-        (f"{args.prefix}_full40r_zA_none",       (),                   (),       0,    28),
+        (f"{args.prefix}_full40r_zA11_13",       (11, 12, 13),         (), 0,    28, True,  False),
+        (f"{args.prefix}_full40r_zA12_13",       (12, 13),             (), 0,    28, True,  False),
+        (f"{args.prefix}_full40r_zA11_13_Z1819", (11, 12, 13, 18, 19), (), tz19, 28, True,  is_k29_f40),
+        (f"{args.prefix}_full40r_zA12_13_Z1819", (12, 13, 18, 19),     (), tz19, 28, True,  is_k29_f40),
+        (f"{args.prefix}_full40r_zA_none",       (),                   (), 0,    28, True,  False),
     ]
-    for name, zA, zE, lo20, es in specs:
-        c = build_r40_full40r_4bp_cnf(wL, wR, zero_A=zA, end_step=es, zero_E=zE, pin_a20_lo_zero=lo20)
+    for name, zA, zE, lo20, es, uw28, k29inv in specs:
+        c = build_r40_full40r_4bp_cnf(
+            wL, wR, zero_A=zA, end_step=es, zero_E=zE, pin_a20_lo_zero=lo20,
+            unlock_w28=uw28, add_k29_invariants=k29inv,
+        )
         p = args.out_dir / f"{name}.cnf"
         c.write_with_q(p, order=40, state_steps=es + 1)
         (args.out_dir / f"{name}.meta.json").write_text(json.dumps({
@@ -532,6 +605,8 @@ def main() -> int:
             "zero_A": list(zA),
             "zero_E": list(zE),
             "pin_a20_lo_zero": lo20,
+            "unlock_w28": uw28,
+            "add_k29_invariants": k29inv,
             "end_step": es,
             "W_L": [f"{x:08x}" for x in wL],
             "W_R": [f"{x:08x}" for x in wR],
