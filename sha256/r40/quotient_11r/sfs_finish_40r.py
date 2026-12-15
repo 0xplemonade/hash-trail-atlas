@@ -214,7 +214,7 @@ static inline u64 r64(void) {
 }
 static inline double runit(void) { return (double)(r64() >> 11) * (1.0 / 9007199254740992.0); }
 
-typedef struct { u32 fixed_mask, fixed_value, xor_value; } Cell;
+typedef struct { u32 fixed_mask, fixed_value, xor_mask, xor_value; } Cell;
 typedef struct { u32 rx, cx, cy, de, da; } RowTerms;
 typedef struct {
     u32 al[25], ar[25], el[25], er[25];
@@ -224,21 +224,23 @@ typedef struct {
 static Cell cell_a[25], cell_e[25];
 
 static Cell parse_cell(const char *s) {
-    Cell c = {0, 0, 0};
+    Cell c = {0, 0, 0, 0};
     for (int b = 0; b < 32; ++b) {
         char chv = s[31 - b];
         u32 bit = 1u << b;
-        if (chv == 'u') { c.fixed_mask |= bit; c.fixed_value |= bit; c.xor_value |= bit; }
-        else if (chv == 'n') { c.fixed_mask |= bit; c.xor_value |= bit; }
-        else if (chv == '1') { c.fixed_mask |= bit; c.fixed_value |= bit; }
-        else if (chv == '0') { c.fixed_mask |= bit; }
-        else if (chv == 'x') { c.xor_value |= bit; }
+        if (chv == 'u') { c.fixed_mask |= bit; c.fixed_value |= bit; c.xor_mask |= bit; c.xor_value |= bit; }
+        else if (chv == 'n') { c.fixed_mask |= bit; c.xor_mask |= bit; c.xor_value |= bit; }
+        else if (chv == '1') { c.fixed_mask |= bit; c.fixed_value |= bit; c.xor_mask |= bit; }
+        else if (chv == '0') { c.fixed_mask |= bit; c.xor_mask |= bit; }
+        else if (chv == 'x') { c.xor_mask |= bit; c.xor_value |= bit; }
+        else if (chv == '-' || chv == '=') { c.xor_mask |= bit; }
+        /* '?' leaves fixed_mask and xor_mask bit 0 (completely unconstrained) */
     }
     return c;
 }
 
 static inline int cell_holds(Cell c, u32 x, u32 y) {
-    if (((x ^ y) != c.xor_value)) return 0;
+    if ((((x ^ y) ^ c.xor_value) & c.xor_mask) != 0) return 0;
     if ((x & c.fixed_mask) != c.fixed_value) return 0;
     return 1;
 }
@@ -251,7 +253,7 @@ static int addition_can_realize(Cell c, u32 d) {
             if (!(carries & (1u << carry))) continue;
             for (unsigned xb = 0; xb <= 1; ++xb) {
                 if (((c.fixed_mask >> bit) & 1u) && xb != ((c.fixed_value >> bit) & 1u)) continue;
-                if ((db ^ carry) != ((c.xor_value >> bit) & 1u)) continue;
+                if (((c.xor_mask >> bit) & 1u) && (db ^ carry) != ((c.xor_value >> bit) & 1u)) continue;
                 next |= 1u << maj3(xb, db, carry);
             }
         }
@@ -282,13 +284,13 @@ static void dp_table(const RowTerms *c, int r, double f[33][8]) {
         unsigned de = (c->de >> i) & 1u, cx = (c->cx >> i) & 1u, da = (c->da >> i) & 1u;
         for (int s = 0; s < 8; ++s) {
             unsigned cee = s & 1u, cxa = (s >> 1) & 1u, cya = (s >> 2) & 1u;
-            if ((de ^ cee) != ((ce.xor_value >> i) & 1u)) { f[i][s] = 0.0; continue; }
+            if (((ce.xor_mask >> i) & 1u) && (de ^ cee) != ((ce.xor_value >> i) & 1u)) { f[i][s] = 0.0; continue; }
             double tot = 0.0;
             for (unsigned xb = 0; xb <= 1; ++xb) {
                 if (((ce.fixed_mask >> i) & 1u) && xb != ((ce.fixed_value >> i) & 1u)) continue;
                 unsigned xa = xb ^ cx ^ cxa;
                 if (((ca.fixed_mask >> i) & 1u) && xa != ((ca.fixed_value >> i) & 1u)) continue;
-                if ((da ^ cya) != ((ca.xor_value >> i) & 1u)) continue;
+                if (((ca.xor_mask >> i) & 1u) && (da ^ cya) != ((ca.xor_value >> i) & 1u)) continue;
                 unsigned ns = maj3(xb, de, cee) | (maj3(xb, cx, cxa) << 1) | (maj3(xa, da, cya) << 2);
                 tot += f[i+1][ns];
             }
@@ -308,8 +310,8 @@ static u32 dp_sample(const RowTerms *c, int r, double f[33][8]) {
             if (((ce.fixed_mask >> i) & 1u) && xb != ((ce.fixed_value >> i) & 1u)) continue;
             unsigned xa = xb ^ cx ^ cxa;
             if (((ca.fixed_mask >> i) & 1u) && xa != ((ca.fixed_value >> i) & 1u)) continue;
-            if ((de ^ cee) != ((ce.xor_value >> i) & 1u)) continue;
-            if ((da ^ cya) != ((ca.xor_value >> i) & 1u)) continue;
+            if (((ce.xor_mask >> i) & 1u) && (de ^ cee) != ((ce.xor_value >> i) & 1u)) continue;
+            if (((ca.xor_mask >> i) & 1u) && (da ^ cya) != ((ca.xor_value >> i) & 1u)) continue;
             ns_of[xb] = maj3(xb, de, cee) | (maj3(xb, cx, cxa) << 1) | (maj3(xa, da, cya) << 2);
             w[xb] = f[i+1][ns_of[xb]];
         }
@@ -347,6 +349,23 @@ static int test_free_run(const State *st) {
 
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
+    if (strcmp(argv[1], "--selftest-cell") == 0) {
+        Cell c_wild = parse_cell("?-------------------------------");
+        Cell c_eq   = parse_cell("--------------------------------");
+        Cell c_k29  = parse_cell("??x-----------------------------");
+        if (!cell_holds(c_wild, 0x80000000u, 0u)) return 10;
+        if (!cell_holds(c_wild, 0u, 0u)) return 11;
+        if (cell_holds(c_wild, 1u, 0u)) return 12;
+        if (!addition_can_realize(c_wild, 0x80000000u)) return 13;
+        if (cell_holds(c_eq, 0x80000000u, 0u)) return 14;
+        if (addition_can_realize(c_eq, 0x80000000u)) return 15;
+        if (!cell_holds(c_k29, 0u, 0x20000000u)) return 16;          /* carry-free n_29 */
+        if (!cell_holds(c_k29, 0x20000000u, 0x40000000u)) return 17; /* carried across bit 30 */
+        if (cell_holds(c_k29, 0u, 0u)) return 18;                    /* bit 29 must differ */
+        if (!addition_can_realize(c_k29, (u32)(-(1u << 29)))) return 19;
+        printf("CELL_SELFTEST_OK\n");
+        return 0;
+    }
     init_s1_inv_rows();
     FILE *fp = fopen(argv[1], "r");
     if (!fp) return 2;
@@ -595,7 +614,9 @@ def run_selftest() -> int:
         bin_p = Path(td) / "sfs_finish"
         src_p.write_text(SFS_FINISH_C)
         subprocess.run(["gcc", "-O3", "-Wall", "-Wextra", "-o", str(bin_p), str(src_p)], check=True)
-    print("[PASS] sfs_finish_40r selftest: W[21]<->g24 exact bijection on W503/W506 (100x) + C gauge engine compile OK.")
+        chk = subprocess.run([str(bin_p), "--selftest-cell"], capture_output=True, text=True, check=True)
+        assert "CELL_SELFTEST_OK" in chk.stdout, chk.stdout
+    print("[PASS] sfs_finish_40r selftest: W[21]<->g24 exact bijection on W503/W506 (100x) + C gauge engine & '?' xor_mask OK.")
     return 0
 
 

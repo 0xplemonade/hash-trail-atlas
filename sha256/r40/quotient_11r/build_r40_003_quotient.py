@@ -576,6 +576,8 @@ def build_q11r_4bp_cnf(
     carrier_k: int = 13,
     carrier_sign: int = -1,
     max_front_wt: Optional[int] = None,
+    ew25_compat: bool = False,
+    ew25_strict_e22_23: bool = False,
 ) -> Quotient4BPCnf:
     """Build the exact `r40-003` (`carrier_k` in 0..31, `carrier_sign` in {-1, +1}) Quotient-11R / 10R native 4BP CNF."""
     pin_A = dict(pin_A or {})
@@ -909,6 +911,35 @@ def build_q11r_4bp_cnf(
         if t in pin_E:
             pin_gc_word(c, EL[t], ER[t], pin_E[t])
 
+    if ew25_compat:
+        assert end_step >= 20, "ew25_compat requires end_step >= 20 (uses A[17..20])"
+        # Necessary Round 21..27 state-closure bridge tying Stage-1 A[17..20] directly to dW[25]:
+        #   dE[21] = dA[17] - dT2[21],  dE[24] = -dW[28] = dW19_const (arbitrary carries),
+        #   dE[21] + dS1(E[24]) + dCh(E[24], E[23], E[22]) + dW[25] == 0 (mod 2^32).
+        # Eliminates >99.999% of Stage-1 schedules whose dW[25] cannot close Round 25 in Stage 2
+        # (e.g., enforces dW[25] == 0 mod 2^(k-25) for k in {28..31} under exactR1).
+        dT2_21 = c.sub_word(
+            c.add2(c.S0_word(AL[20]), c.maj_word(AL[20], AL[19], AL[18])),
+            c.add2(c.S0_word(AR[20]), c.maj_word(AR[20], AR[19], AR[18])),
+        )
+        dE21 = c.sub_word(c.sub_word(AL[17], AR[17]), dT2_21)
+        E26, E25 = c.word(), c.word()
+        E24L, E24R = c.word("E24L"), c.word("E24R")
+        c.assert_add_eq(E24R, c.const_word(dW19_const), E24L)
+        if ew25_strict_e22_23:
+            E23L = E23R = c.word("E23L")
+            E22L = E22R = c.word("E22L")
+        else:
+            dE23 = c.sub_word(c.ch_word(E26, E25, E24R), c.ch_word(E26, E25, E24L))
+            E23L, E23R = c.word("E23L"), c.word("E23R")
+            c.assert_add_eq(E23R, dE23, E23L)
+            dE22 = c.sub_word(c.ch_word(E25, E24R, E23R), c.ch_word(E25, E24L, E23L))
+            E22L, E22R = c.word("E22L"), c.word("E22R")
+            c.assert_add_eq(E22R, dE22, E22L)
+        dS1_25 = c.sub_word(c.S1_word(E24L), c.S1_word(E24R))
+        dCh_25 = c.sub_word(c.ch_word(E24L, E23L, E22L), c.ch_word(E24R, E23R, E22R))
+        c.eq_word(c.add_multi([dE21, dS1_25, dCh_25, dW[25]]), c.const_word(0))
+
     return c
 
 
@@ -1032,6 +1063,44 @@ PRODUCTION_SPECS = {
         end_step=20,
         carrier_k=31,
     ),
+    # Round-25 ew[25]-locked variants: directly couple Stage-1 A[17..20] to dW[25]
+    # via the exact Round 21..27 state bridge (allowing multi-carry E[24] & active E[22..23]).
+    "Q11R_exactR1_k29_zA11_13_e20_ew25_q4bp": dict(
+        zero_A=(11, 12, 13),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(29, include_step20=True)[0],
+        pin_E=exact_r1_pins(29, include_step20=True)[1],
+        end_step=20,
+        carrier_k=29,
+        ew25_compat=True,
+    ),
+    "Q11R_exactR1_k29_zA12_13_e20_ew25_q4bp": dict(
+        zero_A=(12, 13),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(29, include_step20=True)[0],
+        pin_E=exact_r1_pins(29, include_step20=True)[1],
+        end_step=20,
+        carrier_k=29,
+        ew25_compat=True,
+    ),
+    "Q11R_exactR1_k30_zA11_13_e20_ew25_q4bp": dict(
+        zero_A=(11, 12, 13),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(30, include_step20=True)[0],
+        pin_E=exact_r1_pins(30, include_step20=True)[1],
+        end_step=20,
+        carrier_k=30,
+        ew25_compat=True,
+    ),
+    "Q11R_exactR1_k31_zA11_13_e20_ew25_q4bp": dict(
+        zero_A=(11, 12, 13),
+        zero_E=(20,),
+        pin_A=exact_r1_pins(31, include_step20=True)[0],
+        pin_E=exact_r1_pins(31, include_step20=True)[1],
+        end_step=20,
+        carrier_k=31,
+        ew25_compat=True,
+    ),
 }
 
 
@@ -1091,8 +1160,8 @@ def run_selftest() -> int:
     # 5. Verify all Quotient-4BP CNF specs build cleanly with compact dimensions
     for name, kw in PRODUCTION_SPECS.items():
         c = build_q11r_4bp_cnf(**kw)
-        assert 15000 <= c.nvars <= 24000, f"{name}: unexpected nvars={c.nvars}"
-        assert 85000 <= len(c.clauses) <= 145000, f"{name}: unexpected clauses={len(c.clauses)}"
+        assert 15000 <= c.nvars <= 28000, f"{name}: unexpected nvars={c.nvars}"
+        assert 85000 <= len(c.clauses) <= 165000, f"{name}: unexpected clauses={len(c.clauses)}"
         assert len(c.q_lines) >= 150, f"{name}: unexpected q_lines={len(c.q_lines)}"
     print(f"[PASS] R40 r40-003 Quotient-11R selftest: s1_inv (1000x), 96-bit gauge lift on W503 & W506 (100x), h30 W[28] fiber (100x), exact_r1_pins(13) parity, and {len(PRODUCTION_SPECS)}/{len(PRODUCTION_SPECS)} Q4BP CNFs OK.")
     return 0
