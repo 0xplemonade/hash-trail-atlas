@@ -17,6 +17,7 @@ An open, independently verified atlas of **SHA-256** and **BLAKE3** differential
 | [`sha256/signed_characteristics/r28_r29/`](sha256/signed_characteristics/r28_r29/) | Verified 28-step and 29-step SHA-256 signed-difference characteristics, matched trails, and concrete 29/30-step SFS collision witnesses | **18** files |
 | [`sha256/signed_characteristics/r38_specs/`](sha256/signed_characteristics/r38_specs/) | 38-step SHA-256 paired-lane differential specifications ready for `shamagic.py` / `shaman` | **10** specs |
 | [`sha256/signed_characteristics/r39/`](sha256/signed_characteristics/r39/) | Verified 39-step SHA-256 signed-difference characteristic (`e90`), concrete 39-step SFS collision witness, paired-lane spec, and 38-support census (`r39_supports_census.json`) | **7** files |
+| [`sha256/r39_b31_k31_naf5/`](sha256/r39_b31_k31_naf5/) | **39-round SHA-256 `b = 31` (`K_31-NAF5`, sub-$2^{80}$) open-problem package (Dariia Porechna):** `3` zero-carry `tot_xor = 25` 9-word eigen-schedules (`W[31]`/`W[32]` closed, `512/512` `XM` realizable), `5` concrete `Steps 8..17` `CORE_31-NAF5` witnesses (`min hw = 108`), exact rational 12-carrier `2^{-67.7127}` tail & `F_9` algebraic verifier, `4` ultra-sparse `b = 31` Pure-SD trails (`hw = 84..100`), `build_r39_b31_naf5_q4bp.py` (`c quotient_model 1`), and `finish_b31_sfs.cpp` | **13** files |
 | [`sha256/signed_characteristics/r39_gpu_anchored_hits/`](sha256/signed_characteristics/r39_gpu_anchored_hits/) | Local GPU (`GTX 1070 Ti`, `sm_61`) anchored & bridge 39-step SHA-256 differential search records | **24** records |
 | [`blake3/witnesses/`](blake3/witnesses/) | Concrete BLAKE3-R1 full 256-bit collision witness, BLAKE3-R2 128/136/140-bit partial collision witnesses, and SAT-discovered `(61 vs 63)` half-collision witness | **5** witnesses |
 | [`blake3/trails/`](blake3/trails/) | Optimal BLAKE3-R2 and BLAKE3-R3 `xdp+2` / `xdp+3` differential trails produced by `blake3_diff_opt` & `gen_blake3_diff_cnf.py` | **25** trails |
@@ -57,6 +58,7 @@ I am a software engineer, not a mathematician — most of the differential searc
 
 **Community Contributors:**
 - **CyberAxe & Kestrel** (with **Axiom** on `OneLoad16@W16`): `sha256/r43/stern13/` (`R=43` `STERN13` universal LRAT atlas & 43-round witnesses), `sha256/r40/t5d_l9_s11/` (`T5D_L9_S11`, `A2_LZ9_TZ11`, `OneLoad16@W16`), `sha256/mwis_carry_sheet/` (exact-rational disjoint carry-sheet MWIS DP, `1/7` geometric `r40-003` tail law, `lead0=9` Standard-IV causal steering), and `sha256/r40/slide40_block2_cliff/` (`n <= 7` UNSAT LRAT vs. `n = 8` SAT phase cliff).
+- **Dariia Porechna (`@dariolina`)**: `sha256/r39_b31_k31_naf5/` (`R=39` `b = 31` `K_31-NAF5` `2^{-67.7127}` 12-carrier exact rational tail, `tot_xor = 25` 39-round `W[31]`/`W[32]`-closed zero-carry eigen-schedules, `Steps 8..17` `CORE_31-NAF5` concrete witnesses down to `hw = 108`, ultra-sparse `b = 31` Pure-SD trails down to `hw = 84`, `shaman` Quotient-4BP builder, and C++17 SFS collision finisher).
 
 ---
 

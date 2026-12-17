@@ -13,7 +13,14 @@ Verifies:
        full 256-bit 19-step SFS collisions),
      - `quotient_11r/build_r40_003_quotient.py selftest` (`s1_inv`, 96-bit gauge lift, 4 Q4BP CNFs),
      - Pure-kernel Lean 4 proof `proofs/Sha256R40QuotientAndObstructions.lean` (when `lean` is available).
-  4. Concrete BLAKE3 witnesses (R=1 full 256-bit collision and R=2 partial collisions):
+  4. 39-round SHA-256 `b = 31` (`K_31-NAF5`, `sha256/r39_b31_k31_naf5/`) artifacts:
+     - 3 concrete 39-round `b = 31` zero-carry `tot_xor = 25` 9-word eigen-schedules,
+     - 5 concrete `CORE_31-NAF5` `Steps 8..17` witnesses (`min hw = 108`),
+     - Exact rational 12-carrier `Rows 18..38` tail (`10,483,087,575 / 2^{101} = 2^{-67.712655}`)
+       and Pair-A `F_9` algebraic surface (`512/512` `XM` zero-carry realizability),
+     - 4 ultra-sparse `b = 31` Pure-SD signed-difference characteristics (`hw = 84..100`),
+     - `build_r39_b31_naf5_q4bp.py selftest` + `finish_b31_sfs.cpp` portable C++17 build check.
+  5. Concrete BLAKE3 witnesses (R=1 full 256-bit collision and R=2 partial collisions):
      replays BLAKE3 R-round compression and checks exact matching prefix bits and digest equality.
 """
 from __future__ import annotations
@@ -326,10 +333,21 @@ def verify_pr1_contributions() -> None:
     print(f"[PASS] SHA-256 R=40 SLIDE40/TSB Block-2 cliff: {len(cnfs)}/{len(cnfs)} bundled n=4 pure-RUP LRAT proofs verified")
 
 
+def verify_sha256_r39_b31_naf5() -> None:
+    """Verify R=39 b=31 K_31-NAF5 schedules, Steps 8..17 witnesses, 12-carrier exact tail,
+    Pure-SD characteristics, Quotient-4BP builder selftest, and C++17 SFS finisher build."""
+    subprocess.run(
+        [sys.executable, str(ROOT / "sha256/r39_b31_k31_naf5/verify_r39_b31_atlas.py")],
+        check=True,
+        timeout=120,
+    )
+
+
 def main() -> int:
     verify_sha256_global_schedule_atlas()
     verify_sha256_r40()
     verify_pr1_contributions()
+    verify_sha256_r39_b31_naf5()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)
