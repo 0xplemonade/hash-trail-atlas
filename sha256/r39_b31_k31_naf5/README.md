@@ -39,6 +39,13 @@ Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bit
    - For `b = 31`, `M_9 = σ_0(H) = \texttt{0x11002000}` and `M_{12} = σ_1(H) = \texttt{0x00205000}` satisfy the exact bit-level coincidence:
      $$\sigma_1(M_9) = \sigma_0(M_{12}) = \texttt{0x14044aa8} \quad (\text{hw} = 9).$$
    - All `512/512` zero-carry signed sums on `XM = \texttt{0x14044aa8}` lie in the exact intersection `ΔW_{11} = -Δσ_1(W_{16}) = -Δσ_0(W_{12})` (`dW_{18} = dW_{27} = 0`), remain `100%` compatible with `xW_{16} = M_9 \land Δσ_0(W_{16}) = -Z` (`dW_{31} = 0`) and `Δσ_0(W_{17}) = -ΔW_9 \land Δσ_1(W_{17}) = -ΔW_{12}` (`dW_{32} = dW_{19} = 0`), and eliminate ~7,000 Tseitin subtractor variables!
+5. **Two-Wall Stage-1 Realizability Obstruction & `Bridge(10 <-> 14)` Causal Hard Core:**
+   - **Wall 1 (`0.01 s` `diff_only` UNSAT):** Decoupled Stage-1 Pure-SD trails (`S0`/`S1` treated as free signs on active bits + unshared 3-round `Ch`/`Maj` tables) fail concrete pair realizability in `0.01 s` across `14/14` sparse trails (`hw = 84..153`) even without base-value `A`/`E` adders or schedule `W` coupling.
+   - **Wall 2 (`0.09 s` `base_A` cross-lane parity UNSAT):** Sharing concrete `(X, Y)` bits across `S0, S1, Ch, Maj` on 5-term ternary `(P, N)` adders yields `diff_only`-exact zero-carry `(XM, M12)` spines in `16.9–22.8 s`, which then fail lane-L `E_r = A_r + A_{r-4} - \Sigma_0(A_{r-1}) - \mathrm{Maj}(A_{r-1..r-3})` (`r = 12..17`) in `0.09–0.21 s` because active signed bits of `E_{12..17}` lock ~40 carry-coupled `A`-parities.
+   - **Causal Split at `r = 12` & `Bridge(10 <-> 14)`:** Solving `r = 12..18` with `W_{16}` (`xW_{16} = M_9, \Delta W_{31} = 0`), `W_{17}` (`\Delta W_{32} = 0`), and `Bridge(11 <-> 15)` (`\Delta E_{15} - \Delta\Sigma_1(E_{14}) - \Delta\mathrm{Ch}_{15} + \Delta\mathrm{Maj}_{11} = 0`) succeeds in **`0.73–7.36 s`** (`hw(xA_9) = 10`, `\mathrm{NAF}(\Delta E_{11}) \le 4`), isolating the single 4-round feedback bottleneck **`Bridge(10 <-> 14)`**:
+     $$\Delta \mathrm{Ch}(E_{13}, E_{12}, E_{11}) - \Delta \mathrm{Maj}(A_9, A_8, E_{11} + C_7) \equiv \Delta E_{14} - \Delta \Sigma_1(E_{13}) + \Delta \Sigma_0(A_9) \pmod{2^{32}}.$$
+6. **Zero-Cliff Signed-NAF + `GF(2)` LNS Inside the Satisfying Manifold (`unaf_cost = 7`, `21/21` `GF(2)` Parities Closed):**
+   - Starting *inside* the concrete `9/9` manifold (where all three bridges `9<->13`, `10<->14`, `11<->15` already hold) and replacing 2's-complement XOR schedule distance (which creates a false 5-bit sign-extension cliff across `-2^{28}`) with the unified signed-digit objective $\mathrm{NAF}(\Delta W_{19}) + w_{12,\mathrm{zc3}} + xm_{9,\mathrm{gf2}} + \mathrm{NAF}(\Delta W_{18})$ drove 39-round schedule defects down to **`7`** (`core31_naf5_pairA_unaf07_xm9_hw118.json`, `hw = 118`), closing **all `21/21` `GF(2)` & zero-carry parities (`xW_{16}=M_9`, `\Delta W_{31}=0`, `\Delta W_{32}=0`, `w_{12,\mathrm{zc3}}=0`, and `9/9` `XM` parities = `0`)** with only `\Delta W_{19} = -2^{22}` (`\mathrm{NAF}=1`) and `\mathrm{NAF}(\Delta W_{18}) = 6` (`\texttt{0x802202c0}`) left!
 
 ---
 
@@ -47,9 +54,10 @@ Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bit
 | Path | Description |
 |---|---|
 | [`schedules/`](schedules/) | **3 concrete 39-round `b = 31` FIPS-180-4 zero-carry schedule pairs** (`support = [8,9,10,11,12,16,17,24,26]`, `qf=8, qt=12`, **`tot_xor = 25`**, `dW_{24} = +0x06020000`, `dW_{26} = 2^{31}`, `hw(ΔW_{11}) = 9` `0x0c044558`) across Pair-A, `shl1(Table 10)`, and Pair-B |
-| [`partial_witnesses/`](partial_witnesses/) | **5 concrete `Steps 8..17` (`9/9`, `ΔS_7 = 0`) `CORE_31-NAF5` witnesses** verified bit-exact against FIPS-180-4 (`core31_naf5_pairA_xm1_hw108.json` at **`hw = 108`**, `xm1_hw118.json`, `sdef7_hw123.json`, `pairA_w17w10_hw122.json`, `pairB_w17w10_hw121.json`) |
+| [`partial_witnesses/`](partial_witnesses/) | **6 concrete `Steps 8..17` (`9/9`, `ΔS_7 = 0`) `CORE_31-NAF5` witnesses** verified bit-exact against FIPS-180-4 (`core31_naf5_pairA_unaf07_xm9_hw118.json` w/ **`21/21` `GF(2)` parities closed & `unaf_cost = 7`**, `xm1_hw108.json` at **`hw = 108`**, `xm1_hw118.json`, `sdef7_hw123.json`, `pairA_w17w10_hw122.json`, `pairB_w17w10_hw121.json`) |
 | [`signed_trails/puresd_b31_ultrasparse.json`](signed_trails/puresd_b31_ultrasparse.json) | **4 ultra-sparse `Steps 8..18` signed-difference `{0, +, -}` characteristics**, reaching **`hw = 84`** on both `K_31-NAF5` (`naf5c_m60_s1`, sparser than MNS13 Table 10's `89`!) and `K_31-ROTL1` |
-| [`build_r39_b31_naf5_q4bp.py`](build_r39_b31_naf5_q4bp.py) | Standalone Quotient-4BP (`c quotient_model 1`) + bit-cancelled `FastCNF` emitter & verifier for **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)** (`selftest`, `emit`, `verify`) |
+| [`build_r39_b31_naf5_q4bp.py`](build_r39_b31_naf5_q4bp.py) | Standalone Quotient-4BP (`c quotient_model 1`) + bit-cancelled `FastCNF` emitter & verifier for **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)** (`selftest`, `emit` including `unaf07` Goldilocks targets, `verify`) |
+| [`lns_b31_naf_schedule.py`](lns_b31_naf_schedule.py) | Zero-cliff signed-NAF + `GF(2)` Quotient-4BP (`c quotient_model 1`) LNS ratchet engine (`selftest`, `run --solver <shaman\|kissat\|cadical> --allow-uphill`) starting at `cost = 7` (`unaf07`) |
 | [`finish_b31_sfs.cpp`](finish_b31_sfs.cpp) | Standalone C++17 39-step SHA-256 SFS collision witness finisher (`>= 12` 39-step collisions, 64-step distinct, in `< 1 s` once a schedule-closed core lands) |
 | [`verify_r39_b31_atlas.py`](verify_r39_b31_atlas.py) | Fast (`~13 s`), zero-dependency stdlib verifier checking all schedules, concrete `9/9` witnesses, exact 12-carrier `Fraction` tail, `64×` `F_9` surface, Pure-SD trails, Quotient-4BP `selftest`, and C++17 compilation |
 
@@ -67,6 +75,10 @@ shaman --model --no-verify-model --threads=8 --share=8 \
   --w-elim --elim-e2 --dual-e2 --comp7 --ew-adder --carry-knife=5 \
   --keep-short-reasons=12 --diff-phase --set stabilizeonly=1 --set rephase=0 \
   ./b31_q4bp_out/naf5_a8_pairA_q4bp.cnf | tee solver.out
+
+# 3b. Or attack inside the concrete 9/9 manifold from `unaf07` (`cost = 7 -> 0`) via Quotient-4BP LNS:
+python3 sha256/r39_b31_k31_naf5/lns_b31_naf_schedule.py run \
+  --solver shaman --threads 8 --seconds 600 --allow-uphill --out-dir ./b31_lns_out
 
 # 4. Verify SAT model & generate >= 12 full 39-step FIPS-180-4 SFS collision pairs in < 1 s:
 python3 sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py verify \

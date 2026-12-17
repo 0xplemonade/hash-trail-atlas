@@ -13,13 +13,14 @@ Verifies:
        full 256-bit 19-step SFS collisions),
      - `quotient_11r/build_r40_003_quotient.py selftest` (`s1_inv`, 96-bit gauge lift, 4 Q4BP CNFs),
      - Pure-kernel Lean 4 proof `proofs/Sha256R40QuotientAndObstructions.lean` (when `lean` is available).
-  4. 39-round SHA-256 `b = 31` (`K_31-NAF5`, `sha256/r39_b31_k31_naf5/`) artifacts:
-     - 3 concrete 39-round `b = 31` zero-carry `tot_xor = 25` 9-word eigen-schedules,
-     - 5 concrete `CORE_31-NAF5` `Steps 8..17` witnesses (`min hw = 108`),
-     - Exact rational 12-carrier `Rows 18..38` tail (`10,483,087,575 / 2^{101} = 2^{-67.712655}`)
-       and Pair-A `F_9` algebraic surface (`512/512` `XM` zero-carry realizability),
-     - 4 ultra-sparse `b = 31` Pure-SD signed-difference characteristics (`hw = 84..100`),
-     - `build_r39_b31_naf5_q4bp.py selftest` + `finish_b31_sfs.cpp` portable C++17 build check.
+   4. 39-round SHA-256 `b = 31` (`K_31-NAF5`, `sha256/r39_b31_k31_naf5/`) artifacts:
+      - 3 concrete 39-round `b = 31` zero-carry `tot_xor = 25` 9-word eigen-schedules,
+      - 6 concrete `CORE_31-NAF5` `Steps 8..17` witnesses (`min hw = 108`; `unaf07` `hw = 118` with
+        all `21/21` `GF(2)` & zero-carry schedule parities closed),
+      - Exact rational 12-carrier `Rows 18..38` tail (`10,483,087,575 / 2^{101} = 2^{-67.712655}`)
+        and Pair-A `F_9` algebraic surface (`512/512` `XM` zero-carry realizability),
+      - 4 ultra-sparse `b = 31` Pure-SD signed-difference characteristics (`hw = 84..100`),
+      - `build_r39_b31_naf5_q4bp.py selftest` + `lns_b31_naf_schedule.py selftest` + `finish_b31_sfs.cpp` C++17 build check.
   5. Concrete BLAKE3 witnesses (R=1 full 256-bit collision and R=2 partial collisions):
      replays BLAKE3 R-round compression and checks exact matching prefix bits and digest equality.
 """
