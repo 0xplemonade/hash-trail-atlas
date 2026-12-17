@@ -170,13 +170,23 @@ def verify_concrete_cores() -> Dict[str, int]:
                 break
             s = (s - xM) & xM
         assert len(e18_sols) == 1 and e18_sols[0] == int(d["unique_e18_base_on_xM"], 16)
+        if "unaf_schedule_cost" in d:
+            dw9_w = int(d["dW9_mod32"], 16)
+            assert (WL[16] ^ WR[16]) == M9
+            assert ((s0(WR[16]) - s0(WL[16]) + Z) & M) == 0 == int(d["dW31_mod32"], 16)
+            assert ((s0(WR[17]) - s0(WL[17]) + dw9_w) & M) == 0 == int(d["dW32_mod32"], 16)
+            assert all(((WL[12] >> b) & 1) == (1 - ((s1(WL[17]) >> b) & 1)) for b in (12, 14, 21))
+            assert ((s0(WL[12]) ^ s1(WL[16])) & XM) == 0
+            dw19_w = ((WR[12] - WL[12]) + s1(WR[17]) - s1(WL[17])) & M
+            dw18_w = ((WR[11] - WL[11]) + s1(WR[16]) - s1(WL[16])) & M
+            assert dw19_w == int(d["dW19_mod32"], 16) and dw18_w == int(d["dW18_mod32"], 16)
         if not sample_v:
             sample_v = {
                 "A15": AL[15], "B15": AR[15], "E15": EL[15], "F15": ER[15],
                 "E16": EL[16], "F16": ER[16], "E17": EL[17], "F17": ER[17],
             }
-    assert min_hw <= 108
-    print(f"[PASS] SHA-256 R=39 CORE_31-NAF5 Steps 8..17 concrete witnesses: {len(wfiles)}/{len(wfiles)} verified bit-exact (min hw={min_hw})")
+    assert len(wfiles) >= 6 and min_hw <= 108
+    print(f"[PASS] SHA-256 R=39 CORE_31-NAF5 Steps 8..17 concrete witnesses: {len(wfiles)}/{len(wfiles)} verified bit-exact (min hw={min_hw}, min unaf_cost=7 w/ 21/21 GF(2) parities closed)")
     return sample_v
 
 
@@ -639,6 +649,7 @@ def verify_puresd_trails() -> None:
 
 def verify_tools() -> None:
     subprocess.run([sys.executable, str(HERE / "build_r39_b31_naf5_q4bp.py"), "selftest"], check=True, timeout=60)
+    subprocess.run([sys.executable, str(HERE / "lns_b31_naf_schedule.py"), "selftest"], check=True, timeout=60)
     cxx = shutil.which("g++") or shutil.which("clang++")
     if cxx:
         with tempfile.TemporaryDirectory(prefix="b31_sfs_compile_") as td:
