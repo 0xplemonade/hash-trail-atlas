@@ -144,7 +144,8 @@ int main(int argc, char **argv) {
     u32 dCh10 = ch(F[9], F[8], E[7]) - ch(E[9], E[8], E[7]);
     u32 cw11 = E[11] - A[7] - S1(E[10]) - ch(E[10], E[9], E[8]) - K[11];
     const u32 XM = 0x14044aa8u;
-    u32 w11_zc = W1[11] & XM;
+    const bool dw11_on_xm = (((XM - dW11) & 1u) == 0u) && ((((XM - dW11) >> 1) & ~XM) == 0u);
+    const u32 w11_zc = dw11_on_xm ? (((XM - dW11) >> 1) & XM) : (W1[11] & XM);
 
     Rng rng(0x31a5f00d20261216ULL);
     int found = 0;
