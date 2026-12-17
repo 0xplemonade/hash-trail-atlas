@@ -315,6 +315,34 @@ class FastQuotient4BPCnf:
 
         self.eq_vec(sum_vecs(P_vecs), sum_vecs(N_vecs))
 
+    def at_most_k(self, lits: Sequence[int], k: int) -> None:
+        """Sinz sequential counter encoding sum(lits) <= k."""
+        const_ones = sum(1 for x in lits if x == self.C1 or x == -self.C0)
+        rem = k - const_ones
+        xs = [x for x in lits if x not in (self.C0, -self.C1, self.C1, -self.C0)]
+        n = len(xs)
+        if rem < 0:
+            self.cl.append([])
+            return
+        if rem >= n:
+            return
+        if rem == 0:
+            for x in xs:
+                self.cl.append([-x])
+            return
+        s = [[self.var() for _ in range(rem)] for _ in range(n - 1)]
+        self.cl.append([-xs[0], s[0][0]])
+        for j in range(1, rem):
+            self.cl.append([-s[0][j]])
+        for i in range(1, n - 1):
+            self.cl.append([-xs[i], s[i][0]])
+            self.cl.append([-s[i - 1][0], s[i][0]])
+            for j in range(1, rem):
+                self.cl.append([-xs[i], -s[i - 1][j - 1], s[i][j]])
+                self.cl.append([-s[i - 1][j], s[i][j]])
+            self.cl.append([-xs[i], -s[i - 1][rem - 1]])
+        self.cl.append([-xs[n - 1], -s[n - 2][rem - 1]])
+
     def _const_bit(self, lit: int) -> Optional[int]:
         if lit == self.C0 or lit == -self.C1:
             return 0
@@ -780,83 +808,87 @@ def _eval_cnf_under_inputs(c: FastQuotient4BPCnf, init_assign: Dict[int, bool]) 
     return assign
 
 
-def selftest() -> int:
-    # 1. Verify Quotient-4BP emission & q_word / q_ae / q_ew / q_delta syntax on full-39 NAF5_a8 & Goldilocks
-    w123 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_sdef7_hw123.json").read_text())
-    c_full, _ = build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, enforce_schedule=True)
-    c_gold, _ = build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, enforce_schedule=True, goldilocks_ref=w123, goldilocks_free_e14_mask=0x0000FFFF)
-
-    for tag, inst in [("NAF5_a8", c_full), ("NAF5_goldilocks_k16", c_gold)]:
-        assert inst.nv > 5000 and len(inst.cl) > 20000
-        words_seen: set[str] = set()
-        unified_pb: Dict[int, int] = {}
-        active_pb: Dict[Tuple[int, int], Tuple[int, int]] = {}
-        pb_list: List[Tuple[int, int, int]] = []
-        for ln in inst.q_lines:
-            parts = ln.split()
-            assert parts[0] == "c"
-            cmd = parts[1]
-            if cmd == "q_word":
-                assert parts[35] == "|" and parts[68] == "|" and len(parts) == 101
-                wnm = parts[2]
-                words_seen.add(wnm)
-                fv = [int(x) for x in parts[3:35]]
-                gv = [int(x) for x in parts[36:68]]
-                dv = [int(x) for x in parts[69:101]]
-                for j in range(32):
-                    if fv[j] < 0:
-                        assert fv[j] in (-1, -2, -3, -4) and gv[j] == fv[j] and dv[j] == 0
-                    elif fv[j] == gv[j]:
-                        assert 1 <= fv[j] <= inst.nv and dv[j] == 0
-                        if fv[j] not in unified_pb:
-                            unified_pb[fv[j]] = len(pb_list)
-                            pb_list.append((fv[j], 0, 0))
-                    else:
-                        assert 1 <= fv[j] <= inst.nv and 1 <= gv[j] <= inst.nv and 1 <= dv[j] <= inst.nv
-                        key = (fv[j], gv[j])
-                        if key in active_pb:
-                            assert active_pb[key][1] == dv[j]
-                        else:
-                            active_pb[key] = (len(pb_list), dv[j])
-                            pb_list.append((fv[j], gv[j], dv[j]))
-            elif cmd == "q_const":
-                assert len(parts) == 5
-                words_seen.add(parts[2])
-            elif cmd in ("q_s0", "q_s1", "q_S0", "q_S1"):
-                assert len(parts) == 4 and parts[2] in words_seen and parts[3] in words_seen
-            elif cmd in ("q_ch", "q_maj"):
-                assert len(parts) == 6 and all(w in words_seen for w in parts[2:6])
-            elif cmd == "q_ae":
-                assert len(parts) == 8 and all(w in words_seen for w in parts[3:8])
-            elif cmd == "q_ew":
-                assert len(parts) == 10 and all(parts[idx] in words_seen for idx in (3, 4, 5, 6, 7, 9))
-            elif cmd == "q_delta":
-                assert 5 <= len(parts) <= 13
-                for tok in parts[4:]:
-                    wnm = tok.lstrip("+-")
-                    if wnm.endswith("<<1"):
-                        wnm = wnm[:-3]
-                    assert wnm in words_seen, f"Unknown q_delta word {wnm} in {tag}"
-            elif cmd == "q_map":
-                assert len(parts) == 5 and parts[4] in words_seen
-                arr, idx = parts[2], int(parts[3])
-                if arr in ("A", "E"):
-                    assert 0 <= idx < 22 + 4
-                elif arr == "W":
-                    assert 0 <= idx < 39
+def validate_q4bp_metadata(tag: str, inst: FastQuotient4BPCnf) -> None:
+    """Validate `c q_*` directives and replicate `shaman` `src/model.cpp` `var_pb` uniqueness rules."""
+    assert inst.nv > 5000 and len(inst.cl) > 20000
+    words_seen: set[str] = set()
+    unified_pb: Dict[int, int] = {}
+    active_pb: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    pb_list: List[Tuple[int, int, int]] = []
+    for ln in inst.q_lines:
+        parts = ln.split()
+        assert parts[0] == "c"
+        cmd = parts[1]
+        if cmd == "q_word":
+            assert parts[35] == "|" and parts[68] == "|" and len(parts) == 101
+            wnm = parts[2]
+            words_seen.add(wnm)
+            fv = [int(x) for x in parts[3:35]]
+            gv = [int(x) for x in parts[36:68]]
+            dv = [int(x) for x in parts[69:101]]
+            for j in range(32):
+                if fv[j] < 0:
+                    assert fv[j] in (-1, -2, -3, -4) and gv[j] == fv[j] and dv[j] == 0
+                elif fv[j] == gv[j]:
+                    assert 1 <= fv[j] <= inst.nv and dv[j] == 0
+                    if fv[j] not in unified_pb:
+                        unified_pb[fv[j]] = len(pb_list)
+                        pb_list.append((fv[j], 0, 0))
                 else:
-                    raise AssertionError(f"Bad q_map target {arr}")
+                    assert 1 <= fv[j] <= inst.nv and 1 <= gv[j] <= inst.nv and 1 <= dv[j] <= inst.nv
+                    key = (fv[j], gv[j])
+                    if key in active_pb:
+                        assert active_pb[key][1] == dv[j]
+                    else:
+                        active_pb[key] = (len(pb_list), dv[j])
+                        pb_list.append((fv[j], gv[j], dv[j]))
+        elif cmd == "q_const":
+            assert len(parts) == 5
+            words_seen.add(parts[2])
+        elif cmd in ("q_s0", "q_s1", "q_S0", "q_S1"):
+            assert len(parts) == 4 and parts[2] in words_seen and parts[3] in words_seen
+        elif cmd in ("q_ch", "q_maj"):
+            assert len(parts) == 6 and all(w in words_seen for w in parts[2:6])
+        elif cmd == "q_ae":
+            assert len(parts) == 8 and all(w in words_seen for w in parts[3:8])
+        elif cmd == "q_ew":
+            assert len(parts) == 10 and all(parts[idx] in words_seen for idx in (3, 4, 5, 6, 7, 9))
+        elif cmd == "q_delta":
+            assert 5 <= len(parts) <= 13
+            for tok in parts[4:]:
+                wnm = tok.lstrip("+-")
+                if wnm.endswith("<<1"):
+                    wnm = wnm[:-3]
+                assert wnm in words_seen, f"Unknown q_delta word {wnm} in {tag}"
+        elif cmd == "q_map":
+            assert len(parts) == 5 and parts[4] in words_seen
+            arr, idx = parts[2], int(parts[3])
+            if arr in ("A", "E"):
+                assert 0 <= idx < 22 + 4
+            elif arr == "W":
+                assert 0 <= idx < 39
             else:
-                raise AssertionError(f"Unknown q_* directive {cmd}")
-        # Replicate shaman src/model.cpp var_pb uniqueness check across all PairBits
-        var_owner: Dict[int, int] = {}
-        for pb_idx, (vf, vg, vd) in enumerate(pb_list):
-            for v in (vf, vg, vd):
-                if v == 0:
-                    continue
-                assert 1 <= v <= inst.nv
-                assert v not in var_owner, f"{tag}: variable {v} shared by PairBit {var_owner[v]} and {pb_idx}"
-                var_owner[v] = pb_idx
+                raise AssertionError(f"Bad q_map target {arr}")
+        else:
+            raise AssertionError(f"Unknown q_* directive {cmd}")
+    var_owner: Dict[int, int] = {}
+    for pb_idx, (vf, vg, vd) in enumerate(pb_list):
+        for v in (vf, vg, vd):
+            if v == 0:
+                continue
+            assert 1 <= v <= inst.nv
+            assert v not in var_owner, f"{tag}: variable {v} shared by PairBit {var_owner[v]} and {pb_idx}"
+            var_owner[v] = pb_idx
+
+
+def selftest() -> int:
+    # 1. Verify Quotient-4BP emission & q_word / q_ae / q_ew / q_delta syntax on full-39 NAF5_a8 & Goldilocks (unaf07)
+    w_unaf7 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_unaf07_xm9_hw118.json").read_text())
+    c_full, _ = build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, enforce_schedule=True)
+    c_gold, _ = build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, enforce_schedule=True, goldilocks_ref=w_unaf7, goldilocks_free_e14_mask=0x0000FFFF)
+
+    for tag, inst in [("NAF5_a8", c_full), ("NAF5_goldilocks_unaf07_k16", c_gold)]:
+        validate_q4bp_metadata(tag, inst)
 
     # 2. Verify 100% clause & Quotient-4BP soundness against our concrete 9/9 witness (`hw=108`) on the core CNF!
     w108 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_hw108.json").read_text())
@@ -891,12 +923,13 @@ def selftest() -> int:
 
 def cmd_emit(out_dir: Path) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
-    w123 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_sdef7_hw123.json").read_text())
+    w_unaf7 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_unaf07_xm9_hw118.json").read_text())
     w108 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_hw108.json").read_text())
     targets = [
         ("naf5_a8_pairA_q4bp", build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, True)),
         ("naf5_a8_pairB_q4bp", build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRB, True)),
-        ("naf5_goldilocks_sdef7_k16lo_q4bp", build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, True, w123, 0x0000FFFF)),
+        ("naf5_goldilocks_unaf07_k16lo_q4bp", build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, True, w_unaf7, 0x0000FFFF)),
+        ("naf5_goldilocks_unaf07_k20lo_q4bp", build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, True, w_unaf7, 0x000FFFFF)),
         ("naf5_goldilocks_hw108_k18lo_q4bp", build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, True, w108, 0x0003FFFF)),
     ]
     for name, (cnf_obj, named) in targets:
