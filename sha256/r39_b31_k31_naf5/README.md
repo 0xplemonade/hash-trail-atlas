@@ -47,6 +47,11 @@ Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bit
 6. **Zero-Cliff Signed-NAF + `GF(2)` LNS Inside the Satisfying Manifold (`unaf_cost = 7`, `21/21` `GF(2)` Parities Closed):**
    - Starting *inside* the concrete `9/9` manifold (where all three bridges `9<->13`, `10<->14`, `11<->15` already hold) and replacing 2's-complement XOR schedule distance (which creates a false 5-bit sign-extension cliff across `-2^{28}`) with the unified signed-digit objective $\mathrm{NAF}(\Delta W_{19}) + w_{12,\mathrm{zc3}} + xm_{9,\mathrm{gf2}} + \mathrm{NAF}(\Delta W_{18})$ drove 39-round schedule defects down to **`7`** (`core31_naf5_pairA_unaf07_xm9_hw118.json`, `hw = 118`), closing **all `21/21` `GF(2)` & zero-carry parities (`xW_{16}=M_9`, `\Delta W_{31}=0`, `\Delta W_{32}=0`, `w_{12,\mathrm{zc3}}=0`, and `9/9` `XM` parities = `0`)** with only `\Delta W_{19} = -2^{22}` (`\mathrm{NAF}=1`) and `\mathrm{NAF}(\Delta W_{18}) = 6` (`\texttt{0x802202c0}`) left!
 
+7. **Unlocking `free_A1011` (`+65b` Density), Exact Modular `W[12]`, & `S > 14` Carry-Expanded `xE_{17}` Without Breaking `< 2^{80}`:**
+   - Locking `A_{10} = B_{10}` and `A_{11} = B_{11}` + strict zero-carry `xW_{12} = M_{12}` on a single `S = \mathrm{hw}(xE_{17}) + \mathrm{hw}(\Sigma_1(xE_{17})) = 10` mask starves expected solution density in Lamb's 18-equation carry-TM atlas (`\log_2 \mathbb{E}[\#\text{sols}] \approx -114`).
+   - **Zero-online-cost (`0.000b`) relaxations (`naf5_freeA1011_modW12_modBack_pair{A,B}_q4bp`):** Double-Claw (`Steps 0..8`) only reads `S_7` and `(ΔA_8, ΔE_8) = (H, H)`, and the `Steps 18..38` tail never reads `xA_{10}, xA_{11}, xW_{12}, xA_{14}, xE_{14}, xE_{15}`! Unlocking `B_{10} \ne A_{10}` and `B_{11} \ne A_{11}` (`+65b` density, dissolving `Bridge(10 <-> 14)` and `Bridge(11 <-> 15)`), relaxing `W_{12}` to exact modular `ΔW_{19} = ΔW_{12} + Δσ_1(W_{17}) = 0` and `ΔW_{27} = Δσ_0(W_{12}) + ΔW_{11} = 0` (just as `CORE_351` carries in `W_{12}`, keeping `xW_{16} = M_9` so `0/128` dead `W_{11}` classes and Row 28 `1/8` are untouched), and freeing modular carries on `(A_{14}, E_{14}, E_{15}, A_{16})` preserves the **`2^{-67.712655}` tail with `0.000` bits loss**.
+   - **Crossing `S > 14` with `100%` (`30/30`) tail survival (`naf5_freeA1011_modW12_{carryE17,s16plus}_pairA_q4bp`):** Replacing `xE_{17} = \texttt{0x01084801}` (`S = 10`) with modular `F_{17} = E_{17} + \texttt{0x00f7b7ff}` constrained only to avoid `Y_3 \cup xE_{16} = \texttt{0x003022c0}` (`\mathrm{hw}(xE_{17}) \le 8`) admits **`30` carry masks across `S \in \{10, 12, 14, 16, 18, 20, 22\}` (`24` masks at `S \ge 16`, `0/30` dead tail masks)**, with `S = 16` (`\texttt{0x0308c801}`, `\texttt{0x0108c803}`) costing just **`+2.000` bits** (`< 2^{80}` end-to-end!).
+
 ---
 
 ## 3. Directory Contents & Quick Start
@@ -56,33 +61,42 @@ Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bit
 | [`schedules/`](schedules/) | **3 concrete 39-round `b = 31` FIPS-180-4 zero-carry schedule pairs** (`support = [8,9,10,11,12,16,17,24,26]`, `qf=8, qt=12`, **`tot_xor = 25`**, `dW_{24} = +0x06020000`, `dW_{26} = 2^{31}`, `hw(ΔW_{11}) = 9` `0x0c044558`) across Pair-A, `shl1(Table 10)`, and Pair-B |
 | [`partial_witnesses/`](partial_witnesses/) | **6 concrete `Steps 8..17` (`9/9`, `ΔS_7 = 0`) `CORE_31-NAF5` witnesses** verified bit-exact against FIPS-180-4 (`core31_naf5_pairA_unaf07_xm9_hw118.json` w/ **`21/21` `GF(2)` parities closed & `unaf_cost = 7`**, `xm1_hw108.json` at **`hw = 108`**, `xm1_hw118.json`, `sdef7_hw123.json`, `pairA_w17w10_hw122.json`, `pairB_w17w10_hw121.json`) |
 | [`signed_trails/puresd_b31_ultrasparse.json`](signed_trails/puresd_b31_ultrasparse.json) | **4 ultra-sparse `Steps 8..18` signed-difference `{0, +, -}` characteristics**, reaching **`hw = 84`** on both `K_31-NAF5` (`naf5c_m60_s1`, sparser than MNS13 Table 10's `89`!) and `K_31-ROTL1` |
-| [`build_r39_b31_naf5_q4bp.py`](build_r39_b31_naf5_q4bp.py) | Standalone Quotient-4BP (`c quotient_model 1`) + bit-cancelled `FastCNF` emitter & verifier for **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)** (`selftest`, `emit` including `unaf07` Goldilocks targets, `verify`) |
-| [`lns_b31_naf_schedule.py`](lns_b31_naf_schedule.py) | Zero-cliff signed-NAF + `GF(2)` Quotient-4BP (`c quotient_model 1`) LNS ratchet engine (`selftest`, `run --solver <shaman\|kissat\|cadical> --allow-uphill`) starting at `cost = 7` (`unaf07`) |
+| [`build_r39_b31_naf5_q4bp.py`](build_r39_b31_naf5_q4bp.py) | Standalone Quotient-4BP (`c quotient_model 1`) + bit-cancelled `FastCNF` emitter & verifier for **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)** (`>= 8ecb7db`), including high-density **`free_A1011` + modular-`W[12]` + `modBack` / `s16plus`** targets |
+| [`lns_b31_naf_schedule.py`](lns_b31_naf_schedule.py) | Zero-cliff signed-NAF + `GF(2)` Quotient-4BP (`c quotient_model 1`) LNS ratchet engine (`--free-a1011 --modular-w12`, pre-wired with `shaman >= 8ecb7db` `--gauss` flags & randomized `--base-seed`) |
 | [`finish_b31_sfs.cpp`](finish_b31_sfs.cpp) | Standalone C++17 39-step SHA-256 SFS collision witness finisher (`>= 12` 39-step collisions, 64-step distinct, in `< 1 s` once a schedule-closed core lands) |
 | [`verify_r39_b31_atlas.py`](verify_r39_b31_atlas.py) | Fast (`~13 s`), zero-dependency stdlib verifier checking all schedules, concrete `9/9` witnesses, exact 12-carrier `Fraction` tail, `64×` `F_9` surface, Pure-SD trails, Quotient-4BP `selftest`, and C++17 compilation |
 
-### Run Verification & Emit Native `shaman` Quotient-4BP CNFs
+### Run Verification & Emit Native `shaman` (`>= 8ecb7db`) Quotient-4BP CNFs
+
+> **Important (`shaman` version & flags):** Requires **`0xplemonade/shaman >= 8ecb7db`** (earlier `b0d433f` false-UNSATs `c q_const` on `c quotient_model 1` CNFs). Use **`--gauss`** (activates native `GF(2)` Gaussian elimination on `c q_s0`/`c q_s1` lines), `--set congruence=1`, `--carry-knife=5`, `--diff-phase`, `--set stabilizeonly=1`, `--set rephase=0`, and `--share=10` (multi-thread) or `--keep=8` (1T).
 
 ```bash
-# 1. Verify all b=31 artifacts, 12-carrier exact rational tail, and 64x F9 surface (~1.2 s):
-python3 sha256/r39_b31_k31_naf5/verify_r39_b31_atlas.py
+# 1. Verify all b=31 artifacts, 12-carrier exact rational tail, and 64x F9 surface:
+python3 -B sha256/r39_b31_k31_naf5/verify_r39_b31_atlas.py
 
-# 2. Emit ready-to-solve Quotient-4BP CNFs (unpinned NAF5_a8 + Goldilocks partial-E14):
-python3 sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py emit ./b31_q4bp_out
+# 2. Emit ready-to-solve Quotient-4BP CNFs (high-density free_A1011 + modular-W12 + S>=16 + Goldilocks):
+python3 -B sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py emit ./b31_q4bp_out
 
-# 3. Attack with 0xplemonade/shaman (Quotient-4BP + EW adder + carry-knife + clause sharing):
-shaman --model --no-verify-model --threads=8 --share=8 \
-  --w-elim --elim-e2 --dual-e2 --comp7 --ew-adder --carry-knife=5 \
-  --keep-short-reasons=12 --diff-phase --set stabilizeonly=1 --set rephase=0 \
-  ./b31_q4bp_out/naf5_a8_pairA_q4bp.cnf | tee solver.out
+# 3a. Recommended flagship attack (free_A1011 + modular W[12] + modular r=14..16 back-carries, 0.000b tail loss):
+shaman --model --no-verify-model --threads=16 --share=10 \
+  --gauss --set congruence=1 --carry-knife=5 \
+  --diff-phase --set stabilizeonly=1 --set rephase=0 \
+  ./b31_q4bp_out/naf5_freeA1011_modW12_modBack_pairA_q4bp.cnf | tee solver.out
 
-# 3b. Or attack inside the concrete 9/9 manifold from `unaf07` (`cost = 7 -> 0`) via Quotient-4BP LNS:
-python3 sha256/r39_b31_k31_naf5/lns_b31_naf_schedule.py run \
-  --solver shaman --threads 8 --seconds 600 --allow-uphill --out-dir ./b31_lns_out
+# 3b. S >= 16 carry-expanded E[17] variant (crosses Lamb's S > 14 threshold, +2.000b tail cost, still < 2^80):
+shaman --model --no-verify-model --threads=16 --share=10 \
+  --gauss --set congruence=1 --carry-knife=5 \
+  --diff-phase --set stabilizeonly=1 --set rephase=0 \
+  ./b31_q4bp_out/naf5_freeA1011_modW12_s16plus_pairA_q4bp.cnf | tee solver_s16.out
+
+# 3c. Or attack inside the concrete 9/9 manifold from `unaf07` via free_A1011 + modular-W[12] Quotient-4BP LNS:
+python3 -B sha256/r39_b31_k31_naf5/lns_b31_naf_schedule.py run \
+  --solver shaman --free-a1011 --modular-w12 --allow-uphill \
+  --threads 8 --seconds 600 --out-dir ./b31_lns_out
 
 # 4. Verify SAT model & generate >= 12 full 39-step FIPS-180-4 SFS collision pairs in < 1 s:
-python3 sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py verify \
-  ./b31_q4bp_out/naf5_a8_pairA_q4bp.varmap.json solver.out
+python3 -B sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py verify \
+  ./b31_q4bp_out/naf5_freeA1011_modW12_modBack_pairA_q4bp.varmap.json solver.out
 g++ -O3 -std=c++17 -Wall -Wextra sha256/r39_b31_k31_naf5/finish_b31_sfs.cpp -o finish_b31_sfs
 ./finish_b31_sfs solver.core31.txt 12
 ```

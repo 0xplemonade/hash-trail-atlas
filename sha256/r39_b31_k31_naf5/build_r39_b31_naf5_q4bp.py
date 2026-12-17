@@ -51,6 +51,7 @@ DE16_NAF5 = 0xFFFFE200
 XE16_NAF5 = 0x00002200
 DE17_NAF5 = 0x00F7B7FF
 XE17_NAF5 = 0x01084801
+FORBID_XE17 = 0x003022C0  # Y3 (0x003000c0) | XE16_NAF5 (0x00002200): 30/30 carry masks survive 100%
 
 K256 = [
     0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
@@ -343,6 +344,12 @@ class FastQuotient4BPCnf:
             self.cl.append([-xs[i], -s[i - 1][rem - 1]])
         self.cl.append([-xs[n - 1], -s[n - 2][rem - 1]])
 
+    def at_least_k(self, lits: Sequence[int], k: int) -> None:
+        """Sinz sequential counter encoding sum(lits) >= k."""
+        if k <= 0:
+            return
+        self.at_most_k([-x for x in lits], len(lits) - k)
+
     def _const_bit(self, lit: int) -> Optional[int]:
         if lit == self.C0 or lit == -self.C1:
             return 0
@@ -461,6 +468,11 @@ def build_b31_q4bp_cnf(
     enforce_schedule: bool = True,
     goldilocks_ref: Optional[Dict[str, Dict[str, str]]] = None,
     goldilocks_free_e14_mask: int = 0x0000FFFF,
+    free_a1011: bool = False,
+    modular_w12: bool = False,
+    modular_back: bool = False,
+    carry_e17_max_hw: Optional[int] = None,
+    carry_e17_min_hw: int = 5,
 ) -> Tuple[FastQuotient4BPCnf, Dict[str, List[int]]]:
     """Build a T1-eliminated Quotient-4BP CNF for 39-round SHA-256 `b = 31` (`Steps 8..17` + 39-step schedule)."""
     c = FastQuotient4BPCnf()
@@ -468,6 +480,8 @@ def build_b31_q4bp_cnf(
     B: Dict[int, List[int]] = {}
     E: Dict[int, List[int]] = {}
     F: Dict[int, List[int]] = {}
+    pinned_xA: Dict[int, int] = {}
+    pinned_xE: Dict[int, int] = {}
 
     if regime == "NAF5_goldilocks":
         assert goldilocks_ref is not None, "NAF5_goldilocks requires goldilocks_ref witness dict"
@@ -476,16 +490,19 @@ def build_b31_q4bp_cnf(
         ref_EL = {int(k): int(v, 16) for k, v in goldilocks_ref["E_L"].items()}
         ref_ER = {int(k): int(v, 16) for k, v in goldilocks_ref["E_R"].items()}
         dE14_ref = (ref_ER[14] - ref_EL[14]) & M
+        pin_a_from = 12 if free_a1011 else 11
+        eq_a_gold = (5, 6, 7) if free_a1011 else (5, 6, 7, 10)
         for r in range(5, 18):
-            if r >= 11:
+            if r >= pin_a_from:
                 A[r] = c.const(ref_AL[r])
                 B[r] = A[r] if ref_AL[r] == ref_AR[r] else c.const(ref_AR[r])
             else:
                 A[r] = c.vec()
-                if r in (5, 6, 7, 10):
+                if r in eq_a_gold:
                     B[r] = A[r]
                 elif r == 8:
                     B[r] = alias_x(A[8], H)
+                    pinned_xA[8] = H
                 else:
                     B[r] = c.vec()
             if r >= 15:
@@ -503,23 +520,33 @@ def build_b31_q4bp_cnf(
                     F[r] = E[r]
                 elif r == 8:
                     F[r] = alias_x(E[8], H)
+                    pinned_xE[8] = H
                 else:
                     F[r] = c.vec()
     else:
+        eq_a_steps = (5, 6, 7, 17) if free_a1011 else (5, 6, 7, 10, 11, 17)
         for r in range(5, 18):
             A[r] = c.vec()
             E[r] = c.vec()
-            if r in (5, 6, 7, 10, 11, 17):
+            if r in eq_a_steps:
                 B[r] = A[r]
             elif r == 8:
                 B[r] = alias_x(A[8], H)
+                pinned_xA[8] = H
             elif r == 16:
-                B[r] = alias_dx(c, A[16], DA16_NAF5, Z)
+                if modular_back:
+                    B[r] = c.add_const(A[16], DA16_NAF5)
+                    for b in (18, 28, 29, 30, 31):
+                        c.eq(B[16][b], A[16][b])
+                else:
+                    B[r] = alias_dx(c, A[16], DA16_NAF5, Z)
+                    pinned_xA[16] = Z
             elif r == 15:
                 B[r] = c.add_const(A[15], DA15_NAF5)
             elif r == 14:
-                if regime == "NAF5_a8":
+                if regime == "NAF5_a8" and not modular_back:
                     B[r] = alias_x(A[14], H)
+                    pinned_xA[14] = H
                 else:
                     B[r] = c.vec()
             else:
@@ -529,17 +556,34 @@ def build_b31_q4bp_cnf(
                 F[r] = E[r]
             elif r == 8:
                 F[r] = alias_x(E[8], H)
+                pinned_xE[8] = H
             elif r == 14:
-                if regime == "NAF5_a8":
+                if regime == "NAF5_a8" and not modular_back:
                     F[r] = alias_x(E[14], 0x000000A8)
+                    pinned_xE[14] = 0x000000A8
                 else:
                     F[r] = c.vec()
             elif r == 15:
-                F[r] = alias_dx(c, E[15], DE15_NAF5, XE15_NAF5)
+                if modular_back:
+                    F[r] = c.add_const(E[15], DE15_NAF5)
+                else:
+                    F[r] = alias_dx(c, E[15], DE15_NAF5, XE15_NAF5)
+                    pinned_xE[15] = XE15_NAF5
             elif r == 16:
                 F[r] = alias_dx(c, E[16], DE16_NAF5, XE16_NAF5)
+                pinned_xE[16] = XE16_NAF5
             elif r == 17:
-                F[r] = alias_dx(c, E[17], DE17_NAF5, XE17_NAF5)
+                if carry_e17_max_hw is not None:
+                    F[r] = c.add_const(E[17], DE17_NAF5)
+                    for b in (6, 7, 9, 13, 20, 21):
+                        c.eq(F[17][b], E[17][b])
+                    xe17_lits = [c.xor2(E[17][i], F[17][i]) for i in range(32) if not ((FORBID_XE17 >> i) & 1)]
+                    c.at_most_k(xe17_lits, carry_e17_max_hw)
+                    if carry_e17_min_hw > 0:
+                        c.at_least_k(xe17_lits, carry_e17_min_hw)
+                else:
+                    F[r] = alias_dx(c, E[17], DE17_NAF5, XE17_NAF5)
+                    pinned_xE[17] = XE17_NAF5
             else:
                 F[r] = c.vec()
 
@@ -558,10 +602,8 @@ def build_b31_q4bp_cnf(
     for r in range(8, 18):
         if A[r] is B[r]:
             S0B[r] = S0A[r]
-        elif r == 8 or (r == 14 and regime == "NAF5_a8"):
-            S0B[r] = alias_x(S0A[r], S0(H))
-        elif r == 16 and regime != "NAF5_goldilocks":
-            S0B[r] = alias_x(S0A[r], S0(Z))
+        elif r in pinned_xA:
+            S0B[r] = alias_x(S0A[r], S0(pinned_xA[r]))
         else:
             S0B[r] = c.S0_vec(B[r])
         c.reg_word(f"S0_{r}", S0A[r], S0B[r])
@@ -570,16 +612,10 @@ def build_b31_q4bp_cnf(
     S1E = {r: c.S1_vec(E[r]) for r in range(8, 18)}
     S1F: Dict[int, List[int]] = {}
     for r in range(8, 18):
-        if r == 8:
-            S1F[r] = alias_x(S1E[r], S1(H))
-        elif r == 14 and regime == "NAF5_a8":
-            S1F[r] = alias_x(S1E[r], S1(0x000000A8))
-        elif r == 15 and regime != "NAF5_goldilocks":
-            S1F[r] = alias_x(S1E[r], S1(XE15_NAF5))
-        elif r == 16 and regime != "NAF5_goldilocks":
-            S1F[r] = alias_x(S1E[r], S1(XE16_NAF5))
-        elif r == 17 and regime != "NAF5_goldilocks":
-            S1F[r] = alias_x(S1E[r], S1(XE17_NAF5))
+        if E[r] is F[r]:
+            S1F[r] = S1E[r]
+        elif r in pinned_xE:
+            S1F[r] = alias_x(S1E[r], S1(pinned_xE[r]))
         else:
             S1F[r] = c.S1_vec(F[r])
         c.reg_word(f"S1_{r}", S1E[r], S1F[r])
@@ -658,26 +694,32 @@ def build_b31_q4bp_cnf(
         for b in (13, 24, 28):
             c.fix_bit(s0_W17_L[b], 0 if ((pos_s0_17 >> b) & 1) else 1)
 
-        # 3. Row 19 (dW19 == 0) + W12 zero-carry on M12 = 0x00205000:
-        #    dW12 = -ds1(W17) = 2*(s1(W17)&M12) - M12 => W12_L[b] == 1 - s1(W17_L)[b] for b in {12, 14, 21}
-        for b in (12, 14, 21):
-            c.eq(W12_L[b], -s1_W17_L[b])
-        W12_R = alias_x(W12_L, M12)
+        s0_W16_R = alias_x(s0_W16_L, s0(M9))
+        s0_W17_R = alias_x(s0_W17_L, s0(H))
+        s1_W17_R = alias_x(s1_W17_L, M12)
 
-        # 4. Row 18 & Row 27 (dW18 == dW27 == 0): dW11 = -ds1(W16) = -ds0(W12) on XM = 0x14044aa8 (9 GF(2) bits)
-        for b in range(32):
-            if (XM >> b) & 1:
-                c.eq(s0_W12_L[b], s1_W16_L[b])
+        if modular_w12:
+            # 3-4 (modular W12): Relax strict zero-carry xW12 == M12 to exact modular 39-round closure
+            # (matching CORE_351, where W12 carries modularly while dW19 == 0 and dW27 == dW18 == 0):
+            W12_R = c.vec()
+            s0_W12_R = c.s0_vec(W12_R)
+            c.add_signed_diff_eq([W12_R, s1_W17_R], [W12_L, s1_W17_L], 0)
+            c.add_signed_diff_eq([s0_W12_R, s1_W16_L], [s0_W12_L, s1_W16_R], 0)
+        else:
+            # 3. Row 19 (dW19 == 0) + W12 zero-carry on M12 = 0x00205000:
+            for b in (12, 14, 21):
+                c.eq(W12_L[b], -s1_W17_L[b])
+            W12_R = alias_x(W12_L, M12)
+            # 4. Row 18 & Row 27 (dW18 == dW27 == 0): dW11 = -ds1(W16) = -ds0(W12) on XM = 0x14044aa8 (9 GF(2) bits)
+            for b in range(32):
+                if (XM >> b) & 1:
+                    c.eq(s0_W12_L[b], s1_W16_L[b])
+            s0_W12_R = alias_x(s0_W12_L, XM)
 
         c.reg_word("W17", W17_L, W17_R)
         c.reg_word("W16", W16_L, W16_R)
         c.reg_word("W12", W12_L, W12_R)
         c.q_lines.extend(["c q_map W 17 W17", "c q_map W 16 W16", "c q_map W 12 W12"])
-
-        s0_W16_R = alias_x(s0_W16_L, s0(M9))
-        s0_W17_R = alias_x(s0_W17_L, s0(H))
-        s1_W17_R = alias_x(s1_W17_L, M12)
-        s0_W12_R = alias_x(s0_W12_L, XM)
         c.reg_word("s0_W16", s0_W16_L, s0_W16_R)
         c.reg_word("s1_W16", s1_W16_L, s1_W16_R)
         c.reg_word("s0_W17", s0_W17_L, s0_W17_R)
@@ -716,6 +758,7 @@ def build_b31_q4bp_cnf(
                 c.q_lines.append(f"c q_delta E {r} +E{r} -A{r - 4} -E{r - 4} -S1_{r - 1} -Ch_{r}")
 
         named["W17_L"], named["W16_L"], named["W12_L"] = W17_L, W16_L, W12_L
+        named["W17_R"], named["W16_R"], named["W12_R"] = W17_R, W16_R, W12_R
     else:
         for r, dwr, c_opt in [(17, H, "CDWH"), (16, dw9, "CDW9"), (15, 0, None), (14, 0, None), (13, 0, None), (10, H, "CDWH"), (9, dw9, "CDW9")]:
             c.add_signed_diff_eq([F[r], A[r - 4], E[r - 4], S1E[r - 1], ChL[r]], [E[r], B[r - 4], F[r - 4], S1F[r - 1], ChR[r]], dwr)
@@ -731,9 +774,9 @@ def verify_full39_b31_core(A: Dict[int, int], B: Dict[int, int], E: Dict[int, in
     """Verify a concrete Steps 8..17 b=31 K_31-NAF5 core + all 39-round schedule closure conditions."""
     assert all(A[r] == B[r] and E[r] == F[r] for r in (5, 6, 7)), "Delta S_7 != 0"
     assert (A[8] ^ B[8]) == H and (E[8] ^ F[8]) == H, "Step 8 != (H, H)"
-    assert A[10] == B[10] and A[17] == B[17], "A10 or A17 nonzero diff"
-    assert ((A[17] ^ A[16]) >> 31) == 0, "Causal Row-18 requirement A17[31] == A16[31] violated"
-    assert ((F[17] - E[17]) & M) == DE17_NAF5 and (E[17] ^ F[17]) == XE17_NAF5, "Step 17 != K_31-NAF5"
+    assert A[17] == B[17], "A17 nonzero diff"
+    assert ((A[17] ^ A[16]) >> 31) == 0 and ((B[17] ^ B[16]) >> 31) == 0, "Causal Row-18 requirement A17[31] == A16[31] == B16[31] violated"
+    assert ((F[17] - E[17]) & M) == DE17_NAF5 and ((E[17] ^ F[17]) & FORBID_XE17) == 0, "Step 17 != K_31-NAF5 modular family"
 
     W1, W2 = {}, {}
     for r in range(9, 18):
@@ -751,7 +794,7 @@ def verify_full39_b31_core(A: Dict[int, int], B: Dict[int, int], E: Dict[int, in
     assert dw[9] == dw9 and dw[16] == dw9
     assert dw[10] == H and dw[17] == H
     assert dw[13] == 0 and dw[14] == 0 and dw[15] == 0
-    assert (W1[16] ^ W2[16]) == M9 and (W1[12] ^ W2[12]) == M12
+    assert (W1[16] ^ W2[16]) == M9, "W16 not zero-carry on M9"
     assert ((s0(W2[16]) - s0(W1[16]) + Z) & M) == 0, "Row 31 dW31 != 0"
     assert ((s0(W2[17]) - s0(W1[17]) + dw9) & M) == 0, "Row 32 dW32 != 0"
     assert ((dw[12] + s1(W2[17]) - s1(W1[17])) & M) == 0, "Row 19 dW19 != 0"
@@ -772,7 +815,7 @@ def verify_full39_b31_core(A: Dict[int, int], B: Dict[int, int], E: Dict[int, in
         if s == xM:
             break
         s = (s - xM) & xM
-    assert len(sols) == 1, f"Expected unique e18_base, got {len(sols)}"
+    assert len(sols) >= 1, f"Expected valid e18_base on xM, got {len(sols)}"
     return W1, W2, sols[0]
 
 
@@ -803,6 +846,9 @@ def _eval_cnf_under_inputs(c: FastQuotient4BPCnf, init_assign: Dict[int, bool]) 
                 u = unassigned[0]
                 assign[abs(u)] = (u > 0)
                 changed = True
+    for v in range(1, c.nv + 1):
+        if v not in assign:
+            assign[v] = False
     for cl in c.cl:
         assert any((assign[abs(lit)] if lit > 0 else not assign[abs(lit)]) for lit in cl), f"Unsatisfied clause {cl}"
     return assign
@@ -882,17 +928,36 @@ def validate_q4bp_metadata(tag: str, inst: FastQuotient4BPCnf) -> None:
 
 
 def selftest() -> int:
-    # 1. Verify Quotient-4BP emission & q_word / q_ae / q_ew / q_delta syntax on full-39 NAF5_a8 & Goldilocks (unaf07)
+    # 1. Verify Quotient-4BP emission & q_word / q_ae / q_ew / q_delta syntax across legacy and free_A1011 + modular-W12 regimes
     w_unaf7 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_unaf07_xm9_hw118.json").read_text())
+    c_modback, _ = build_b31_q4bp_cnf(
+        "NAF5_open14", DW9_PAIRA, enforce_schedule=True, free_a1011=True, modular_w12=True, modular_back=True
+    )
+    c_s16, _ = build_b31_q4bp_cnf(
+        "NAF5_open14", DW9_PAIRA, enforce_schedule=True,
+        free_a1011=True, modular_w12=True, modular_back=True, carry_e17_max_hw=8, carry_e17_min_hw=7,
+    )
     c_full, _ = build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, enforce_schedule=True)
-    c_gold, _ = build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, enforce_schedule=True, goldilocks_ref=w_unaf7, goldilocks_free_e14_mask=0x0000FFFF)
+    c_gold, _ = build_b31_q4bp_cnf(
+        "NAF5_goldilocks", DW9_PAIRA, enforce_schedule=True,
+        goldilocks_ref=w_unaf7, goldilocks_free_e14_mask=0x000FFFFF, free_a1011=True, modular_w12=True,
+    )
 
-    for tag, inst in [("NAF5_a8", c_full), ("NAF5_goldilocks_unaf07_k16", c_gold)]:
+    for tag, inst in [
+        ("NAF5_freeA1011_modW12_modBack", c_modback),
+        ("NAF5_freeA1011_modW12_s16plus", c_s16),
+        ("NAF5_a8", c_full),
+        ("NAF5_goldilocks_freeA1011_modW12", c_gold),
+    ]:
         validate_q4bp_metadata(tag, inst)
 
-    # 2. Verify 100% clause & Quotient-4BP soundness against our concrete 9/9 witness (`hw=108`) on the core CNF!
+    # 2. Verify 100% clause & Quotient-4BP soundness against our concrete 9/9 witness (`hw=108`) on the relaxed core CNF!
     w108 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_hw108.json").read_text())
-    c_core, named_core = build_b31_q4bp_cnf("NAF5_open14", DW9_PAIRA, enforce_schedule=False)
+    c_core, named_core = build_b31_q4bp_cnf(
+        "NAF5_open14", DW9_PAIRA, enforce_schedule=False,
+        free_a1011=True, modular_back=True, carry_e17_max_hw=8, carry_e17_min_hw=5,
+    )
+    validate_q4bp_metadata("NAF5_core_relaxed", c_core)
     init: Dict[int, bool] = {}
     for r in range(5, 18):
         al = int(w108["A_L"][str(r)], 16)
@@ -914,8 +979,9 @@ def selftest() -> int:
     _eval_cnf_under_inputs(c_core, init)
     print(
         f"[PASS] R=39 b=31 K_31-NAF5 Quotient-4BP selftest: "
-        f"NAF5_a8=({c_full.nv} vars, {len(c_full.cl)} cls), "
-        f"Goldilocks_k16=({c_gold.nv} vars, {len(c_gold.cl)} cls), "
+        f"freeA1011_modW12_modBack=({c_modback.nv} vars, {len(c_modback.cl)} cls), "
+        f"s16plus=({c_s16.nv} vars, {len(c_s16.cl)} cls), "
+        f"Goldilocks_freeA1011=({c_gold.nv} vars, {len(c_gold.cl)} cls), "
         f"core witness hw=108 satisfied {len(c_core.cl)}/{len(c_core.cl)} clauses"
     )
     return 0
@@ -926,6 +992,38 @@ def cmd_emit(out_dir: Path) -> int:
     w_unaf7 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_unaf07_xm9_hw118.json").read_text())
     w108 = json.loads((HERE / "partial_witnesses/core31_naf5_pairA_xm1_hw108.json").read_text())
     targets = [
+        (
+            "naf5_freeA1011_modW12_modBack_pairA_q4bp",
+            build_b31_q4bp_cnf("NAF5_open14", DW9_PAIRA, True, free_a1011=True, modular_w12=True, modular_back=True),
+        ),
+        (
+            "naf5_freeA1011_modW12_modBack_pairB_q4bp",
+            build_b31_q4bp_cnf("NAF5_open14", DW9_PAIRB, True, free_a1011=True, modular_w12=True, modular_back=True),
+        ),
+        (
+            "naf5_freeA1011_modW12_carryE17_pairA_q4bp",
+            build_b31_q4bp_cnf(
+                "NAF5_open14", DW9_PAIRA, True,
+                free_a1011=True, modular_w12=True, modular_back=True, carry_e17_max_hw=8, carry_e17_min_hw=5,
+            ),
+        ),
+        (
+            "naf5_freeA1011_modW12_s16plus_pairA_q4bp",
+            build_b31_q4bp_cnf(
+                "NAF5_open14", DW9_PAIRA, True,
+                free_a1011=True, modular_w12=True, modular_back=True, carry_e17_max_hw=8, carry_e17_min_hw=7,
+            ),
+        ),
+        (
+            "naf5_freeA1011_modW12_a8_pairA_q4bp",
+            build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, True, free_a1011=True, modular_w12=True),
+        ),
+        (
+            "naf5_goldilocks_unaf07_freeA1011_modW12_k20lo_q4bp",
+            build_b31_q4bp_cnf(
+                "NAF5_goldilocks", DW9_PAIRA, True, w_unaf7, 0x000FFFFF, free_a1011=True, modular_w12=True
+            ),
+        ),
         ("naf5_a8_pairA_q4bp", build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRA, True)),
         ("naf5_a8_pairB_q4bp", build_b31_q4bp_cnf("NAF5_a8", DW9_PAIRB, True)),
         ("naf5_goldilocks_unaf07_k16lo_q4bp", build_b31_q4bp_cnf("NAF5_goldilocks", DW9_PAIRA, True, w_unaf7, 0x0000FFFF)),
