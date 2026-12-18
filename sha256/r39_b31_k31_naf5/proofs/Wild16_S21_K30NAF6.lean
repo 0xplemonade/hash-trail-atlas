@@ -2443,7 +2443,7 @@ theorem step14_a10_a11_w14_exact_cancellation_nontrivial_witness :
     let a13 : W32 := 1#32; let a12 : W32 := 0#32
     let a11 : W32 := 0#32; let a11' : W32 := 1#32
     let a10 : W32 := 0#32; let Δ := maj a13 a12 a11' - maj a13 a12 a11
-    let w14 : W32 := 0x12345678#32; let k14 : W32 := 0xc19bf174#32
+    let w14 : W32 := 0x12345678#32; let k14 : W32 := 0x9bdc06a7#32 -- K[14] (0-indexed FIPS-180-4)
     let s13  : ShaState := { a := a13, b := a12, c := a11,  d := a10,     e := 0#32, f := 0#32, g := 0#32, h := 0#32 }
     let s13' : ShaState := { a := a13, b := a12, c := a11', d := a10 + Δ, e := 0#32, f := 0#32, g := 0#32, h := 0#32 }
     let s14  := shaStep s13  k14 w14
@@ -2457,11 +2457,12 @@ theorem step14_a10_a11_w14_exact_cancellation_nontrivial_witness :
     registers `c, d, g, h` of `s15` are identically `(a13, a12, e13, e12)`, structurally evicting
     `a10` and `a11` from the shift history.
     (2) **Markov boundary determinism (`t >= 16`)**: Whenever two pairs of real Step-13 -> Step-15
-    executions arrive at identical Step-15 boundary states (`hs15L`, `hs15R`), ALL Step `>= 16`
-    states and left/right modular and XOR differences under `shaRun` are identical.
-    (Note: this is a deterministic Markov-boundary theorem on equal Step-15 states; empirical tail
-    probability preservation under free `A10/A11` requires keeping the Step-15..17 differential
-    boundary fixed separately.) -/
+    executions arrive at identical Step-15 boundary states (`s15L' = s15L`, `s15R' = s15R`), ALL
+    Step `>= 16` states and left/right modular and XOR differences under `shaRun` are identical.
+    (Scope note: this is strictly a deterministic Markov-boundary theorem given equal full Step-15
+    states — note that fixing `s15L' = s15L` with shared `(k14, k15)` algebraically pins `s13L'.c`
+    and `s13L'.d` equal on its own via step invertibility; actual `A10/A11` freedom is witnessed
+    by `step14_a10_a11_w14_exact_cancellation` where `W14`/`W15` absorbs the shift before Step 16.) -/
 theorem steps_ge_16_markov_boundary_eviction
     (s13L s13L' s13R s13R' : ShaState)
     (k14 k15 w14L w14L' w15L w15L' w14R w14R' w15R w15R' : W32)

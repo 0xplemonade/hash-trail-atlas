@@ -254,7 +254,7 @@ def verify_sha256_r40() -> bool:
         list((ROOT / "sha256/r39_b31_k31_naf5/proofs").glob("*.lean"))
         + list((r40_dir / "proofs").glob("*.lean"))
     )
-    _req(len(lean_files) >= 29, f"Expected >= 29 Lean 4 proof modules, found {len(lean_files)}")
+    _req(len(lean_files) >= 32, f"Expected >= 32 Lean 4 proof modules, found {len(lean_files)}")
     if lean_bin:
         allowed_axioms = {"propext", "Classical.choice", "Quot.sound"}
         total_checked = 0

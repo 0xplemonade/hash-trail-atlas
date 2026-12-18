@@ -75,6 +75,19 @@ class TestVerification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_corpus(Path(root), None)
 
+    def test_named_section_and_dotted_decl_inside_namespace(self):
+        src = (
+            "namespace Example\n"
+            "section helpers\n"
+            "theorem Foo.ok (x : Nat) : x = x := rfl\n"
+            "end helpers\n"
+            "#print axioms Foo.ok\n"
+            "end Example\n"
+        )
+        self.assertEqual(inventory(src), {5: "Example.Foo.ok"})
+        with self.assertRaises(ValueError):
+            inventory(src.replace("end helpers", "end wrong"))
+
     def test_counts_in_plan(self):
         plan = ROOT / "sha256/r39_b31_k31_naf5/SUB80_FAMILIES_AND_PLAN.md"
         entries = re.findall(r"\]\(([^)]+\.lean)\) — (\d+) theorems", plan.read_text(encoding="utf-8"))

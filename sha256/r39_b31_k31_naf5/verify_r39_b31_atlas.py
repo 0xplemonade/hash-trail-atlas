@@ -649,6 +649,7 @@ def verify_puresd_trails() -> None:
 
 def verify_tools() -> None:
     subprocess.run([sys.executable, "-B", str(HERE / "build_r39_b31_naf5_q4bp.py"), "selftest"], check=True, timeout=60)
+    subprocess.run([sys.executable, "-B", str(HERE / "build_r39_ch18v5_and_w14_q4bp.py"), "selftest"], check=True, timeout=60)
     subprocess.run([sys.executable, "-B", str(HERE / "lns_b31_naf_schedule.py"), "selftest"], check=True, timeout=60)
     cxx = shutil.which("g++") or shutil.which("clang++")
     if cxx:

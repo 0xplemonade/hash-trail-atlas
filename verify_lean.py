@@ -11,7 +11,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent
-PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 24, "sha256/r40/proofs": 5}
+PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 27, "sha256/r40/proofs": 5}
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 BLOCK = re.compile(r"/-|-/")
 
@@ -36,7 +36,7 @@ def strip_comments(text):
     return "".join(parts)
 
 
-DECL = re.compile(r"^(?:(?:public|protected)\s+)?(?:theorem|lemma)\s+([\w']+)(?=\s|:|$)")
+DECL = re.compile(r"^(?:(?:public|protected)\s+)?(?:theorem|lemma)\s+([\w'.]+)(?=\s|:|$)")
 PRINT = re.compile(r"#print\s+axioms\s+([\w.']+)")
 FORBIDDEN = re.compile(r"\b(?:sorry|admit|sorryAx|bv_decide|native_decide|axiom)\b")
 THEOREM = re.compile(r"\b(?:theorem|lemma)\b")
@@ -45,6 +45,7 @@ THEOREM = re.compile(r"\b(?:theorem|lemma)\b")
 def inventory(text):
     ns = None
     opened = False
+    sections = []
     declared, prints = Counter(), {}
     for number, line in enumerate(strip_comments(text).splitlines(), 1):
         line = line.strip()
@@ -54,23 +55,31 @@ def inventory(text):
             if opened:
                 raise ValueError(f"line {number}: expected one namespace")
             ns, opened = line.split()[1], True
-        elif line.startswith("end "):
-            if line.split()[1] != ns:
-                raise ValueError(f"line {number}: namespace mismatch")
-            ns = None
+        elif line == "section" or line.startswith("section "):
+            toks = line.split()
+            sections.append(toks[1] if len(toks) > 1 else None)
+        elif line == "end" or line.startswith("end "):
+            toks = line.split()
+            target = toks[1] if len(toks) > 1 else None
+            if sections and sections[-1] == target:
+                sections.pop()
+            elif target is not None and target == ns and not sections:
+                ns = None
+            else:
+                raise ValueError(f"line {number}: namespace/section mismatch")
         elif line.startswith("#print"):
             cmd = PRINT.fullmatch(line)
             if not cmd:
                 raise ValueError(f"line {number}: unexpected print command")
             name = cmd[1]
-            prints[number] = f"{ns}.{name}" if ns and "." not in name else name
+            prints[number] = f"{ns}.{name}" if ns and not name.startswith(f"{ns}.") else name
         elif match := DECL.match(line):
             if not ns:
                 raise ValueError(f"line {number}: expected namespaced theorem")
             declared[f"{ns}.{match[1]}"] += 1
         elif THEOREM.search(line) and not line.startswith(("private theorem ", "private lemma ")):
             raise ValueError(f"line {number}: unsupported declaration form")
-    if ns or not declared or any(v != 1 for v in declared.values()):
+    if ns or sections or not declared or any(v != 1 for v in declared.values()):
         raise ValueError("expected a closed namespace with unique public theorems")
     requests = Counter(prints.values())
     if requests != declared:

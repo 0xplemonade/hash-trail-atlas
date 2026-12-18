@@ -1,6 +1,6 @@
 # SHA-256 R=39 Sub-$2^{80}$ Families, Pure-Kernel Lean 4 Proofs & Open Collaborative Plan
 
-> **Why this document is open:** Breaking **$2^{80}$** on 39-round standard-IV SHA-256 (under strict `collision-gates-v3` gate accounting) sits at the intersection of **core search density** and **online Double-Claw overhead**. Every mathematical family, exact tail theorem, algebraic obstruction, bijective elimination, and refutation we have developed is published here together with **28 standalone pure-kernel Lean 4 proof files** (`24` R=39 + `4` R=40/bridge alongside our existing `Sha256R40QuotientAndObstructions.lean` = `29` total; `0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) and reproducible Quotient-4BP CNF / GPU-DPLL spec builders so anyone with multi-node CPU/GPU compute can audit, improve, or combine them directly.
+> **Why this document is open:** Breaking **$2^{80}$** on 39-round standard-IV SHA-256 (under strict `collision-gates-v3` gate accounting) sits at the intersection of **core search density** and **online Double-Claw overhead**. Every mathematical family, exact tail theorem, algebraic obstruction, bijective elimination, and refutation developed across this collaboration — jointly with **Dariia Porechna (`@dariolina`)** (`hash-trail-atlas` PRs `#1–#3`, `K_31-NAF5` exact rational tail, `free_A1011`, `modW12`, `F(XM)` LNS, and Carry-DFA) — is published here together with **32 standalone pure-kernel Lean 4 proof files** (`27` R=39 + `5` R=40/bridge; `713` public theorem declarations, `0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) and reproducible Quotient-4BP CNF / GPU-DPLL spec builders so anyone with multi-node CPU/GPU compute can audit, improve, or combine them directly.
 
 ---
 
@@ -25,7 +25,7 @@ $$\log_2(\text{cost}) = \underbrace{\log_2\!\left(\frac{\ln(1/(1-p)) \cdot B_{\t
 
 ## 2. Research families and Lean proof inventory
 
-The 29 standalone Lean files contain 466 public theorem declarations. The 24 files in this directory account for 311. The five files in `../r40/proofs/`, including the [40-round quotient module](../r40/proofs/Sha256R40QuotientAndObstructions.lean), account for 155. Counts below include public helper theorems and exclude private declarations. A file may be cited in more than one section.
+The 32 standalone Lean files contain 713 public theorem declarations. The 27 files in this directory account for 558. The five files in `../r40/proofs/`, including the [40-round quotient module](../r40/proofs/Sha256R40QuotientAndObstructions.lean), account for 155. Counts below include public helper theorems and exclude private declarations. A file may be cited in more than one section.
 
 Each theorem has a corresponding `#print axioms` command. The source inventory counts commands. A completed Lean run checks the declarations and reports the dependencies for each public theorem. The verifier permits only `propext`, `Classical.choice` and `Quot.sound` in those reports. A theorem establishes its stated conclusion under its hypotheses. Separate witnesses can satisfy different properties without satisfying them jointly.
 
@@ -34,6 +34,9 @@ Each theorem has a corresponding `#print axioms` command. The source inventory c
 - **Realized end-to-end score:** `86.0386g` (`v6.1`) $\to$ `85.7629g` (`v6.2`, `ed6457e1`). High-`G` Wave-12 `E18Z` cores (`G ~ 1,000..3,000`) reach `~82.5g–84.0g` without changing the tail.
 - **Lean 4 Proofs:**
   - [`proofs/Sha256R39B31V61Proofs.lean`](proofs/Sha256R39B31V61Proofs.lean) — 22 theorems: unmodified FIPS-180-4 39R spec, universal & concrete Step-18 hidden-highway laws (`E18[17]=0, E18[25]=0`), `v6.1` circuit identities, `popcount(surv19) <= 3`, `Suffix24` equivalence, and concrete 39R SFS collision witness `190324-SFS-W01`.
+  - [`proofs/Sha256R39B31V70Proofs.lean`](proofs/Sha256R39B31V70Proofs.lean) — 35 theorems: `FHI1213` fusion, 9-gate `S2P_BLK`, `top2 != 2` gate, Stage-3 `w11[23:22]` affine-family law (`3,584` items), truncated-sum monotonicity, and integer sum-of-squares parity.
+  - [`proofs/Sha256R39B31V80PyramidProofs.lean`](proofs/Sha256R39B31V80PyramidProofs.lean) — 92 theorems: 4-level binary-hypercube Stage-2 pyramid factorization (`a2[8]/k11[8]` toggle invariance, `u10` cancellation in `c18`, 8-fold prefix compression), cross-4-round register bridges, and `s = 9` / `qt13` modular schedule obstructions.
+  - [`proofs/Sha256WavePrismOperators.lean`](proofs/Sha256WavePrismOperators.lean) — 120 theorems: exact GF(2) nilpotent commutator `(s0∘s1 + s1∘s0)^4 = 0`, `Σ0ᵀ` band-1..18 exclusions and exact 16-solution two-sided band-19 characterization, and `fwd24_bijective` 768-bit `a`-trace bijection.
   - [`proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean`](proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean) — 12 theorems: Lamb's `P1-D1` (`W18(a3)` single-variable law), `P1-D8` (`cv4..7` independence of `e0..e7, W4..W11`), `G2_ASYM_CHAR_CORE`, and exact `rol1` bit-0 defect law.
   - [`proofs/Wild12_B31_W11W12_Opt.lean`](proofs/Wild12_B31_W11W12_Opt.lean) — 24 theorems: exact 8-value `dW[12]` image, `2^{26}` `W[17]` bijection, commutator identity `s1(0x11002000) = s0(0x00205000) = 0x14044aa8`, and zero-carry NAF rigidity.
   - [`proofs/Wild19_B31_Gold_Proofs.lean`](proofs/Wild19_B31_Gold_Proofs.lean) — 32 theorems: Step-21 odd-parity obstruction (refutes every bit-0-sealed `xE17` mask), exact 12-equation `W_L[11] ∈ (T1 ∪ T2)` affine characterization, and `b=30` vs `b=31` gap.
@@ -143,9 +146,13 @@ Targets whose tail starts at **`2^{-54.4}` to `2^{-62.8}`** (giving `15–25` bi
 - Combine Lamb's exact `Z1 = 0xF1002000` + 16 `-dS1(Y0)` `dE16` + `E15` carry-lift + `altA15_0c` Step-18 rules with our `0.95s`-median Wave-12 `QS` (`c q_s0`/`c q_s1` + `7` `w-elim` `q_deltas` + `--gauss --set congruence=1 --keep=8`) encoding to rapidly harvest high-`|S17*|` cores (`|S17*| >= 32..128`) for Track 1.
 
 ### Track 4 — Open Benchmarking & Shared Artifact Verification
-- From the repository root, run `python3 verify_lean.py` with the toolchain in `lean-toolchain`. The verifier checks the 29 modules and matches each public theorem to its axiom report. `python3 verify_lean.py --inventory-only` compares source declarations and audit commands without invoking Lean.
+- From the repository root, run `python3 verify_lean.py` with the toolchain in `lean-toolchain`. The verifier checks all 32 modules (713 public theorems) and matches each public theorem to its axiom report. `python3 verify_lean.py --inventory-only` compares source declarations and audit commands without invoking Lean.
+- Regenerate bridged Wave-14 `CH18-V5 elim6w` (`noT26`) and Track-1B (`S = 24..28`) Quotient-4BP CNFs (with all 3 cross-4-round `c q_delta 7` bridges `9<->13 / 10<->14 / 11<->15` and `lift_dc_pruned.py` `.meta.json`) plus non-H-Flip GPU-DPLL `--s21` specs (~3s CPU):
+  ```bash
+  python3 -B sha256/r39_b31_k31_naf5/build_r39_ch18v5_and_w14_q4bp.py emit ./wave14_cnfs --specs
+  ```
 - Regenerate compact H-Flip and `b = 29 +H29` Quotient-4BP CNFs (~5s CPU):
   ```bash
   python3 -B sha256/r39_b31_k31_naf5/build_r39_hflip_and_b29_q4bp.py emit ./sub80_cnfs
   ```
-- Pull requests, exact `E_shell` / `|S17*|` tables, `Z1` / `altA15_0c` rules, or SAT/GPU core hits on any Track 1–3 target are warmly welcomed!
+- Pull requests, exact `E_shell` / `|S17*|` tables, `Z1` / `altA15_0c` rules, or SAT/GPU core hits on any Track 1–3 target are warmly welcomed! Special thanks and co-credit to **Dariia Porechna (`@dariolina`)** for `hash-trail-atlas` PRs `#1–#3`, the `K_31-NAF5` exact rational-tail framework, `free_A1011`, `modW12`, `F(XM)` LNS, and Carry-DFA tooling.
