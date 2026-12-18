@@ -100,3 +100,18 @@ python3 -B sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py verify \
 g++ -O3 -std=c++17 -Wall -Wextra sha256/r39_b31_k31_naf5/finish_b31_sfs.cpp -o finish_b31_sfs
 ./finish_b31_sfs solver.core31.txt 12
 ```
+
+---
+
+## 4. Extended Sub-$2^{80}$ Families, Pure-Kernel Lean 4 Proofs & Open Collaborative Roadmap
+
+See **[`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md)** for our complete catalog of **7 R=39 & R=40 families**, exact proven dead ends/traps (including Round-43 `b=31, s=8` `S <= 22..38` density calibration), and our 4-track open plan to break `< 2^{80}`:
+
+| Asset | Description |
+|---|---|
+| [`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md) | Full family catalog (`190324_W12_E18Z`, `K_31-NAF5+2`, `b=31` H-Flip, `K_31-CH18-V5` `2^{-62.77}`, `Z2BIT` `2^{-54.37}..2^{-60.37}`, `b=29 +H29`, `K_30-NAF6`, 40R `Z1819` portability), proven traps, and 4-track open plan |
+| [`proofs/`](proofs/) | **16 standalone pure-kernel Lean 4 proof modules** (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) covering all R=39 families, obstructions, and concrete 39R SFS witness |
+| [`../r40/proofs/`](../r40/proofs/) | **4 additional pure-kernel Lean 4 modules** (`Wild4_R40_K29_Z1819`, `Sha256R40Z1619AndFreeW12Laws`, `Wild5_ClassZ_S7_R40`, `Wild8_W16DichotomyAndBlock2Bijection`) |
+| [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) | Standalone compact constant-folded + column-canceling Quotient-4BP+QS CNF emitter for `b=31` H-Flip (`4` targets, `~13.9k` vars, DRAT-verified w/ Wave-12 `QS`) and `b=29 +H29` (`~13.5k` vars) |
+| [`specs/`](specs/) | `6` GPU-DPLL / VRAM-beam `.spec` files (`b31` H-Flip `hwE15=1`/`01094801`/`01094841`/`010a4801`, `b29` `K29-NAF5`, `b30` `K30-NAF6`) |
+
