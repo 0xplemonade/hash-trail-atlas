@@ -11,7 +11,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent
-PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 27, "sha256/r40/proofs": 5}
+PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 28, "sha256/r40/proofs": 5}
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 BLOCK = re.compile(r"/-|-/")
 
