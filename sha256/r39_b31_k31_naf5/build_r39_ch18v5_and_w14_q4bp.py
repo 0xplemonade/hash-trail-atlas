@@ -714,7 +714,14 @@ def build_w14_ch18v5_no_t26(
     dA13_val: Optional[int] = None,
     with_bridges: bool = True,
 ) -> Tuple[Path, Path, int, int, int]:
-    """Patched Wave-14 K_31-CH18-V5 RK CNF with W[11] + T26_top16 STRIPPED (+4,000x density) + 3 cross-4-round bridges."""
+    """Patched Wave-14 K_31-CH18-V5 RK CNF with W[11] + T26_top16 STRIPPED (+4,000x density),
+    3 cross-4-round bridges, and Dariia Porechna's (@dariolina) 4 verified density/guard catches:
+      1. Free AL[17][17,25,26] (8x density).
+      2. Dual-ZC A16 via make_compact_dual_zc (adds 0x0a020000 branch, 1.5x density).
+      3. Unlock E17[6] (lock_common_mask=0x00100000, keeps E17[20]=0; 2x density at 0.00b Step-20 cost).
+      4. 2-bit c18 bit-25 guard (c18[24]==0, c18[25]==A17[25]) under relax_kshift=True (0% dead cores,
+         +6x net core space combined with 24x unlocks, median R18 ~2^-9.35 / ~2^-62.3 total tail).
+    """
     c = COMP.CompactQuotient4BPCnf()
     AL, AR, EL, ER, WL, WR = {}, {}, {}, {}, {}, {}
     dE_sym: Dict[int, List[int]] = {}
@@ -746,12 +753,8 @@ def build_w14_ch18v5_no_t26(
     for r in range(9, 18):
         if r == 17:
             AL[17] = AR[17] = c.word("A17")
-            for b in (17, 25, 26):
-                c.add_clause([-AL[17][b]])
-                AL[17][b] = COMP.ZERO
-            AR[17] = AL[17]
         elif r == 16:
-            AL[16], AR[16] = make_pin_lr_pair(c, "A16", Z0, 0x00000000, lock_common_mask=0)
+            AL[16], AR[16] = COMP.make_compact_dual_zc(c, "A16", hflip=False)
         elif r in zero_A_set:
             AL[r] = AR[r] = c.word(f"A{r}")
         else:
@@ -765,7 +768,7 @@ def build_w14_ch18v5_no_t26(
 
     for r in range(9, 18):
         if r == 17:
-            EL[17], ER[17] = make_pin_lr_pair(c, "E17", e17_v, f17_v, lock_common_mask=Y0)
+            EL[17], ER[17] = make_pin_lr_pair(c, "E17", e17_v, f17_v, lock_common_mask=0x00100000)
         elif r == 16:
             EL[16], ER[16] = make_pin_lr_pair(c, "E16", e16_v, f16_v, lock_common_mask=0)
         else:
@@ -900,6 +903,26 @@ def build_w14_ch18v5_no_t26(
             c.eq(sb, AL[14][b])
             if b < 25:
                 cin = c.maj3(S0_18[b], Maj_18L[b], cin)
+    else:
+        # Dariia Porechna (@dariolina) catch #4: 2-bit c18 bit-25 guard (c18[24]==0, c18[25]==A17[25])
+        # where c18 = S0(A17) + Maj(A17,A16,A15) - A14 (mod 2^26). Eliminates the 1/32 P(R18)=0
+        # dead-core cliff (c18[25]!=A17[25] with c18[21..24]=0 under Ch_19 E18[20]=E18[25]=0)
+        # and lifts median R18 from ~2^-10.16 to ~2^-9.35 (~2^-62.3 total tail).
+        neg_a14 = [-AL[14][i] for i in range(26)]
+        ps = []
+        pc = [COMP.ONE]
+        for i in range(26):
+            ps.append(c.xor3(S0_18[i], Maj_18L[i], neg_a14[i]))
+            if i < 25:
+                pc.append(c.maj3(S0_18[i], Maj_18L[i], neg_a14[i]))
+        carry = COMP.ZERO
+        c18_bits = []
+        for i in range(26):
+            c18_bits.append(c.xor3(ps[i], pc[i], carry))
+            if i < 25:
+                carry = c.maj3(ps[i], pc[i], carry)
+        c.add_clause([-c18_bits[24]])
+        c.eq(c18_bits[25], AL[17][25])
 
     reg_const_word(c, "C_H", H)
     reg_const_word(c, "C_ZCAR", z_carrier)
@@ -1022,7 +1045,7 @@ def build_w14_ch18v5_no_t26(
         "pos_z": False,
         "hflip": False,
         "c31_var": int(c._q_pos_var(dch9_bit)),
-        "tail_log2": -63.77 if relax_kshift else -62.77,
+        "tail_log2": -62.30 if relax_kshift else -62.77,
         "k": 31,
         "dA18": H,
         "dE18": 0,
@@ -1030,6 +1053,10 @@ def build_w14_ch18v5_no_t26(
         "r2m_cap": r2m_cap,
         "t26_locked": False,
         "relax_kshift": relax_kshift,
+        "c18_bit25_guard": True,
+        "e17_bit6_unlocked": True,
+        "dual_zc_a16": True,
+        "a17_free_17_25_26": True,
         "cross4_bridges": nbr,
         "nvars": nv,
         "nclauses": nc,
