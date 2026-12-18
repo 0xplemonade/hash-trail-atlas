@@ -39,6 +39,68 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MASK = 0xFFFFFFFF
 
+
+def _req(cond: bool, msg: str) -> None:
+    if not cond:
+        raise RuntimeError(msg)
+
+
+def _strip_lean_comments(src: str) -> str:
+    out, i, n, depth = [], 0, len(src), 0
+    while i < n:
+        if depth == 0 and src[i : i + 2] == "--":
+            j = src.find("\n", i)
+            if j == -1:
+                break
+            out.append("\n")
+            i = j + 1
+        elif src[i : i + 2] == "/-":
+            depth += 1
+            i += 2
+        elif depth > 0 and src[i : i + 2] == "-/":
+            depth -= 1
+            i += 2
+        elif depth == 0:
+            out.append(src[i])
+            i += 1
+        else:
+            if src[i] == "\n":
+                out.append("\n")
+            i += 1
+    return "".join(out)
+
+
+def _extract_public_lean_decls(src: str) -> list[str]:
+    clean = _strip_lean_comments(src)
+    ns_stack: list[str] = []
+    decls: list[str] = []
+    for ln in clean.splitlines():
+        s = ln.strip()
+        m_ns = re.match(r"^namespace\s+([A-Za-z0-9_.']+)", s)
+        if m_ns:
+            ns_stack.append(m_ns.group(1))
+            continue
+        m_end = re.match(r"^end\s+([A-Za-z0-9_.']+)", s)
+        if m_end and ns_stack and ns_stack[-1] == m_end.group(1):
+            ns_stack.pop()
+            continue
+        if re.match(r"^private\s+", s):
+            continue
+        m_th = re.match(r"^(?:@\[[^\]]+\]\s*)*(?:protected\s+)?(?:theorem|lemma)\s+([A-Za-z0-9_.']+)", s)
+        if m_th:
+            short = m_th.group(1)
+            decls.append(".".join(ns_stack + [short]) if ns_stack else short)
+    return decls
+
+
+def _parse_hex32_list(tokens: list[str], expected_len: int, label: str, path: Path) -> list[int]:
+    _req(len(tokens) == expected_len, f"{path}: {label} expected {expected_len} words, got {len(tokens)}")
+    vals: list[int] = []
+    for tok in tokens:
+        _req(bool(re.fullmatch(r"[0-9a-fA-F]{1,8}", tok)), f"{path}: invalid 32-bit hex word {tok!r} in {label}")
+        vals.append(int(tok, 16))
+    return vals
+
 SHA256_K = [
     0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
     0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3, 0x72BE5D74, 0x80DEB1FE, 0x9BDC06A7, 0xC19BF174,
@@ -81,13 +143,13 @@ def sha256_compress(cv: list[int], m16: list[int], rounds: int) -> list[int]:
 def verify_sha256_global_schedule_atlas() -> int:
     cdir = ROOT / "sha256/global_schedule_atlas/champions"
     files = sorted(cdir.glob("*.json"))
-    assert files, "No schedule champion JSONs found"
+    _req(bool(files), "No schedule champion JSONs found")
     for p in files:
         d = json.loads(p.read_text())
         R = int(d["R"])
-        assert 16 <= R <= 64, f"Unexpected R={R} in {p}"
-        wL = sha256_expand([int(x, 16) for x in d["left16"]], R)
-        wR = sha256_expand([int(x, 16) for x in d["right16"]], R)
+        _req(16 <= R <= 64, f"Unexpected R={R} in {p}")
+        wL = sha256_expand(_parse_hex32_list(d["left16"], 16, "left16", p), R)
+        wR = sha256_expand(_parse_hex32_list(d["right16"], 16, "right16", p), R)
         dxs = [a ^ b for a, b in zip(wL, wR)]
         act = sum(1 for x in dxs if x != 0)
         tot_xor = sum(x.bit_count() for x in dxs)
@@ -97,12 +159,12 @@ def verify_sha256_global_schedule_atlas() -> int:
         qt = 0
         while qt < R and dxs[R - 1 - qt] == 0:
             qt += 1
-        assert act > 0, f"Trivial zero-diff schedule in {p.name}"
-        assert act == d["act_words"], f"{p.name}: act_words {act} != {d['act_words']}"
-        assert tot_xor == d["tot_xor"], f"{p.name}: tot_xor {tot_xor} != {d['tot_xor']}"
-        assert qf == d["qf"], f"{p.name}: qf {qf} != {d['qf']}"
-        assert qt == d["qt"], f"{p.name}: qt {qt} != {d['qt']}"
-    assert len(files) >= 167, f"Expected >= 167 schedule champions, got {len(files)}"
+        _req(act > 0, f"Trivial zero-diff schedule in {p.name}")
+        _req(act == d["act_words"], f"{p.name}: act_words {act} != {d['act_words']}")
+        _req(tot_xor == d["tot_xor"], f"{p.name}: tot_xor {tot_xor} != {d['tot_xor']}")
+        _req(qf == d["qf"], f"{p.name}: qf {qf} != {d['qf']}")
+        _req(qt == d["qt"], f"{p.name}: qt {qt} != {d['qt']}")
+    _req(len(files) >= 167, f"Expected >= 167 schedule champions, got {len(files)}")
     print(f"[PASS] SHA-256 global schedule atlas: {len(files)}/{len(files)} champions verified bit-exact (R=16..64)")
     return len(files)
 
@@ -123,58 +185,58 @@ def sha256_trace(cv: list[int], m16: list[int], rounds: int) -> tuple[list[int],
     return w, A, E
 
 
-def verify_sha256_r40() -> None:
+def verify_sha256_r40() -> bool:
     r40_dir = ROOT / "sha256/r40"
     # 1. Concrete R=40 schedules (r40-003: W503, W506, k29_f40; S10: s10_f26_hw2, s10_totn28_k11)
     scheds = sorted((r40_dir / "schedules").glob("*.json"))
-    assert len(scheds) >= 5, f"Expected >= 5 R=40 schedule JSONs, got {len(scheds)}"
+    _req(len(scheds) >= 5, f"Expected >= 5 R=40 schedule JSONs, got {len(scheds)}")
     for p in scheds:
         d = json.loads(p.read_text())
         R = int(d["steps"])
-        wL = sha256_expand([int(x, 16) for x in d["left16"]], R)
-        wR = sha256_expand([int(x, 16) for x in d["right16"]], R)
+        wL = sha256_expand(_parse_hex32_list(d["left16"], 16, "left16", p), R)
+        wR = sha256_expand(_parse_hex32_list(d["right16"], 16, "right16", p), R)
         sup = [t for t in range(R) if wL[t] != wR[t]]
-        assert sup == d["support"], f"{p.name}: support {sup} != {d['support']}"
+        _req(sup == d["support"], f"{p.name}: support {sup} != {d['support']}")
         tot = sum((wL[t] ^ wR[t]).bit_count() for t in range(R))
-        assert tot == d["total_weight"], f"{p.name}: total_weight {tot} != {d['total_weight']}"
+        _req(tot == d["total_weight"], f"{p.name}: total_weight {tot} != {d['total_weight']}")
         for r_idx, wt in d["per_word_weight"]:
-            assert (wL[r_idx] ^ wR[r_idx]).bit_count() == wt, f"{p.name}: word {r_idx} wt mismatch"
+            _req((wL[r_idx] ^ wR[r_idx]).bit_count() == wt, f"{p.name}: word {r_idx} wt mismatch")
         if "W_L" in d:
-            assert [f"{x:08x}" for x in wL] == d["W_L"], f"{p.name}: W_L expansion mismatch"
+            _req([f"{x:08x}" for x in wL] == d["W_L"], f"{p.name}: W_L expansion mismatch")
         if "W_R" in d:
-            assert [f"{x:08x}" for x in wR] == d["W_R"], f"{p.name}: W_R expansion mismatch"
+            _req([f"{x:08x}" for x in wR] == d["W_R"], f"{p.name}: W_R expansion mismatch")
     print(f"[PASS] SHA-256 R=40 schedules: {len(scheds)}/{len(scheds)} verified bit-exact ({', '.join(p.stem for p in scheds)})")
 
     # 2. All 10 concrete partial-window witnesses (6R..9R full-40R + 10R S037a)
     wits = sorted((r40_dir / "partial_witnesses").glob("*.json"))
-    assert len(wits) >= 10, f"Expected >= 10 R=40 partial witnesses, got {len(wits)}"
+    _req(len(wits) >= 10, f"Expected >= 10 R=40 partial witnesses, got {len(wits)}")
     for p in wits:
         d = json.loads(p.read_text())
-        cv = [int(x, 16) for x in d["cv"]]
-        mL = [int(x, 16) for x in d["left16"]]
-        mR = [int(x, 16) for x in d["right16"]]
-        assert mL != mR, f"{p.name}: identical messages"
+        cv = _parse_hex32_list(d["cv"], 8, "cv", p)
+        mL = _parse_hex32_list(d["left16"], 16, "left16", p)
+        mR = _parse_hex32_list(d["right16"], 16, "right16", p)
+        _req(mL != mR, f"{p.name}: identical messages")
         if d["kind"] == "full40r_schedule_partial_window":
             wL, AL, EL = sha256_trace(cv, mL, 40)
             wR, AR, ER = sha256_trace(cv, mR, 40)
             lo, hi = int(d["window_lo"]), int(d["window_hi"])
-            assert [t for t in range(40) if wL[t] != wR[t]] == d["active_words_40r"]
-            assert sum((wL[t] ^ wR[t]).bit_count() for t in range(40)) == d["total_xor_weight_40r"]
-            assert all(AL[t] == AR[t] and EL[t] == ER[t] for t in range(lo))
-            assert [t for t in range(lo, hi + 1) if AL[t] == AR[t]] == d["equal_A_in_window"]
-            assert [t for t in range(lo, hi + 1) if EL[t] == ER[t]] == d["equal_E_in_window"]
+            _req([t for t in range(40) if wL[t] != wR[t]] == d["active_words_40r"], f"{p.name}: active_words_40r mismatch")
+            _req(sum((wL[t] ^ wR[t]).bit_count() for t in range(40)) == d["total_xor_weight_40r"], f"{p.name}: total_xor_weight_40r mismatch")
+            _req(all(AL[t] == AR[t] and EL[t] == ER[t] for t in range(lo)), f"{p.name}: prefix mismatch")
+            _req([t for t in range(lo, hi + 1) if AL[t] == AR[t]] == d["equal_A_in_window"], f"{p.name}: equal_A mismatch")
+            _req([t for t in range(lo, hi + 1) if EL[t] == ER[t]] == d["equal_E_in_window"], f"{p.name}: equal_E mismatch")
         elif d["kind"] == "s037a_10r_19step_sfs_collision":
             wL, AL, EL = sha256_trace(cv, mL, 19)
             wR, AR, ER = sha256_trace(cv, mR, 19)
-            assert [t for t in range(19) if wL[t] != wR[t]] == d["active_words_19r"]
-            assert all(AL[t] == AR[t] and EL[t] == ER[t] for t in range(9))
-            assert all(AL[t] == AR[t] for t in range(11, 19))
-            assert all(EL[t] == ER[t] for t in range(15, 19))
-            assert ((AL[10] - AR[10]) & MASK) == int(d["dA10_mod32"], 16)
-            assert ((wL[18] - wR[18]) & MASK) == int(d["dW18_mod32"], 16)
-            assert sha256_compress(cv, mL, 19) == sha256_compress(cv, mR, 19)
+            _req([t for t in range(19) if wL[t] != wR[t]] == d["active_words_19r"], f"{p.name}: active_words_19r mismatch")
+            _req(all(AL[t] == AR[t] and EL[t] == ER[t] for t in range(9)), f"{p.name}: 0..8 mismatch")
+            _req(all(AL[t] == AR[t] for t in range(11, 19)), f"{p.name}: A11..18 mismatch")
+            _req(all(EL[t] == ER[t] for t in range(15, 19)), f"{p.name}: E15..18 mismatch")
+            _req(((AL[10] - AR[10]) & MASK) == int(d["dA10_mod32"], 16), f"{p.name}: dA10 mismatch")
+            _req(((wL[18] - wR[18]) & MASK) == int(d["dW18_mod32"], 16), f"{p.name}: dW18 mismatch")
+            _req(sha256_compress(cv, mL, 19) == sha256_compress(cv, mR, 19), f"{p.name}: 19-step digest mismatch")
         else:
-            raise AssertionError(f"Unknown R=40 witness kind: {d['kind']}")
+            raise RuntimeError(f"Unknown R=40 witness kind: {d['kind']}")
     print(f"[PASS] SHA-256 R=40 partial-window witnesses: {len(wits)}/{len(wits)} verified bit-exact (6R..9R full-40R + 10R S037a 19-step SFS)")
 
     # 3. Quotient-11R + r40-003 full40r + S10 full40r + sfs_finish_40r self-tests
@@ -186,35 +248,68 @@ def verify_sha256_r40() -> None:
     ):
         subprocess.run([sys.executable, str(r40_dir / script), "selftest"], check=True)
 
-    # 4. Pure-kernel Lean 4 R=40 proof check (when Lean 4 is installed)
+    # 4. Pure-kernel Lean 4 proof corpus check (all R=39 and R=40 modules when Lean 4 is installed)
     lean_bin = os.environ.get("LEAN_BIN") or shutil.which("lean")
-    lean_file = r40_dir / "proofs/Sha256R40QuotientAndObstructions.lean"
-    if lean_bin and lean_file.exists():
-        txt = lean_file.read_text()
-        assert not re.search(r"^\s*(sorry|admit)\b|by\s+(sorry|admit|native_decide|bv_decide)\b", txt, re.M)
-        proc = subprocess.run([lean_bin, str(lean_file)], capture_output=True, text=True, check=True)
-        out = proc.stdout + proc.stderr
-        assert "sorryAx" not in out and "Lean.ofReduceBool" not in out, f"Forbidden axiom in Lean output:\n{out}"
-        nthm = len(re.findall(r"depends on axioms:|does not depend on any axioms", out))
-        assert nthm >= 16, f"Expected >= 16 checked Lean theorems, got {nthm}"
-        print(f"[PASS] SHA-256 R=40 Lean 4 pure-kernel proof: {lean_file.name} ({nthm} checked theorems, 0 sorry, 0 bv_decide, 0 native_decide)")
-    else:
-        print(f"[SKIP] Lean 4 binary not found in PATH (set LEAN_BIN to verify {lean_file.name})")
+    lean_files = sorted(
+        list((ROOT / "sha256/r39_b31_k31_naf5/proofs").glob("*.lean"))
+        + list((r40_dir / "proofs").glob("*.lean"))
+    )
+    _req(len(lean_files) >= 29, f"Expected >= 29 Lean 4 proof modules, found {len(lean_files)}")
+    if lean_bin:
+        allowed_axioms = {"propext", "Classical.choice", "Quot.sound"}
+        total_checked = 0
+        for lf in lean_files:
+            txt = lf.read_text()
+            clean = _strip_lean_comments(txt)
+            _req(
+                not re.search(r"^\s*(sorry|admit)\b|by\s+(sorry|admit|native_decide|bv_decide)\b", clean, re.M),
+                f"Forbidden tactic/placeholder in {lf.name}",
+            )
+            expected_decls = _extract_public_lean_decls(txt)
+            _req(bool(expected_decls), f"No public theorem/lemma declarations parsed in {lf.name}")
+            proc = subprocess.run([lean_bin, str(lf)], capture_output=True, text=True, check=True)
+            out = proc.stdout + "\n" + proc.stderr
+            _req(
+                not re.search(r"\b(sorryAx|ofReduceBool|trustCompiler)\b", out),
+                f"Forbidden axiom in Lean output for {lf.name}:\n{out}",
+            )
+            _req(
+                not re.search(r"\b(error|warning):", out),
+                f"Compiler diagnostic in Lean output for {lf.name}:\n{out}",
+            )
+            seen_names: list[str] = []
+            for thm_nm, ax_str in re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", out):
+                axs = {a.strip() for a in ax_str.split(",") if a.strip()}
+                _req(axs.issubset(allowed_axioms), f"Nonstandard axioms {axs - allowed_axioms} on {thm_nm} in {lf.name}")
+                seen_names.append(thm_nm)
+            for thm_nm in re.findall(r"'([^']+)' does not depend on any axioms", out):
+                seen_names.append(thm_nm)
+            _req(len(seen_names) == len(set(seen_names)), f"Duplicate #print axioms entries in {lf.name}")
+            missing = sorted(set(expected_decls) - set(seen_names))
+            _req(not missing, f"Missing direct #print axioms in {lf.name}: {missing[:8]}")
+            total_checked += len(seen_names)
+        print(
+            f"[PASS] Pure-kernel Lean 4 corpus: {len(lean_files)}/{len(lean_files)} modules "
+            f"({total_checked} direct #print axioms checks, 100% public coverage, standard axioms only)"
+        )
+        return True
+    print(f"[SKIP] Lean 4 binary not found in PATH (set LEAN_BIN to verify all {len(lean_files)} Lean modules)")
+    return False
 
 
 def verify_collision_check_file(path: Path, expected_steps: int) -> None:
     txt = path.read_text()
-    cv_m = re.search(r"^chaining value\s+([0-9a-f ]+)$", txt, re.M)
-    m1_m = re.search(r"^M\s+([0-9a-f ]+)$", txt, re.M)
-    m2_m = re.search(r"^M'\s+([0-9a-f ]+)$", txt, re.M)
-    assert cv_m and m1_m and m2_m, f"Failed to parse witness in {path}"
-    cv = [int(x, 16) for x in cv_m.group(1).split()]
-    m1 = [int(x, 16) for x in m1_m.group(1).split()]
-    m2 = [int(x, 16) for x in m2_m.group(1).split()]
-    assert m1 != m2, f"Identical messages in {path}"
+    cv_ms = re.findall(r"^chaining value\s+([0-9a-fA-F \t]+)$", txt, re.M)
+    m1_ms = re.findall(r"^M\s+([0-9a-fA-F \t]+)$", txt, re.M)
+    m2_ms = re.findall(r"^M'\s+([0-9a-fA-F \t]+)$", txt, re.M)
+    _req(len(cv_ms) == 1 and len(m1_ms) == 1 and len(m2_ms) == 1, f"Expected exactly 1 CV, M, M' record in {path}")
+    cv = _parse_hex32_list(cv_ms[0].split(), 8, "chaining value", path)
+    m1 = _parse_hex32_list(m1_ms[0].split(), 16, "M", path)
+    m2 = _parse_hex32_list(m2_ms[0].split(), 16, "M'", path)
+    _req(m1 != m2, f"Identical messages in {path}")
     h1 = sha256_compress(cv, m1, expected_steps)
     h2 = sha256_compress(cv, m2, expected_steps)
-    assert h1 == h2, f"Digest mismatch at {expected_steps} steps in {path}"
+    _req(h1 == h2, f"Digest mismatch at {expected_steps} steps in {path}")
     print(f"[PASS] SHA-256 {expected_steps}-step SFS collision verified: {path.relative_to(ROOT)} (digest={h1[0]:08x}..{h1[-1]:08x})")
 
 
@@ -258,27 +353,31 @@ def verify_blake3_witnesses() -> int:
         d = json.loads(p.read_text())
         if "w1" not in d or "w2" not in d:
             continue
-        cv = [int(x, 16) for x in d["cv"]]
-        w1 = [int(x, 16) for x in d["w1"]]
-        w2 = [int(x, 16) for x in d["w2"]]
-        assert w1 != w2 or d["len1"] != d["len2"], f"Identical pair in {p.name}"
+        cv = _parse_hex32_list(d["cv"], 8, "cv", p)
+        w1 = _parse_hex32_list(d["w1"], 16, "w1", p)
+        w2 = _parse_hex32_list(d["w2"], 16, "w2", p)
+        _req(w1 != w2 or d["len1"] != d["len2"], f"Identical pair in {p.name}")
         rounds = int(d["rounds"])
         h1 = b3_compress(cv, w1, int(d.get("counter1", 0)), int(d["len1"]), 11, rounds)
         h2 = b3_compress(cv, w2, int(d.get("counter2", 0)), int(d["len2"]), 11, rounds)
-        assert h1.hex() == d["digest1"], f"{p.name}: digest1 mismatch"
-        assert h2.hex() == d["digest2"], f"{p.name}: digest2 mismatch"
+        _req(h1.hex() == d["digest1"], f"{p.name}: digest1 mismatch")
+        _req(h2.hex() == d["digest2"], f"{p.name}: digest2 mismatch")
         # Count matching prefix bits (MSB-first or LSB-first matching witness spec)
         trunc = int(d.get("trunc_bits", 0))
         b1 = int.from_bytes(h1, "little")
         b2 = int.from_bytes(h2, "little")
         xor = b1 ^ b2
         if d.get("full_256_collision"):
-            assert xor == 0, f"{p.name}: expected full 256-bit collision"
+            _req(xor == 0, f"{p.name}: expected full 256-bit collision")
         else:
-            assert (xor & ((1 << trunc) - 1)) == 0 or (int.from_bytes(h1, "big") ^ int.from_bytes(h2, "big")) >> (256 - trunc) == 0
+            _req(
+                (xor & ((1 << trunc) - 1)) == 0
+                or (int.from_bytes(h1, "big") ^ int.from_bytes(h2, "big")) >> (256 - trunc) == 0,
+                f"{p.name}: trunc_bits={trunc} mismatch",
+            )
         checked += 1
         print(f"[PASS] BLAKE3 R={rounds} witness verified: {p.name} (trunc_bits={trunc}, full256={d.get('full_256_collision', False)})")
-    assert checked >= 4
+    _req(checked >= 4, f"Expected >= 4 BLAKE3 witnesses, got {checked}")
     return checked
 
 
@@ -297,14 +396,15 @@ def verify_pr1_contributions() -> None:
             continue
         m1 = [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["m1"]]
         m2 = [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["m2"]]
+        _req(len(m1) == 16 and len(m2) == 16, f"{p.name}: expected 16-word messages")
         w1 = sha256_expand(m1, 40)
         w2 = sha256_expand(m2, 40)
-        assert w1 != w2, f"{p.name}: identical pair"
+        _req(w1 != w2, f"{p.name}: identical pair")
         if "W1" in d and "W2" in d:
-            assert w1 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W1"]]
-            assert w2 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W2"]]
+            _req(w1 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W1"]], f"{p.name}: W1 mismatch")
+            _req(w2 == [int(x, 16) if isinstance(x, str) else int(x) & MASK for x in d["W2"]], f"{p.name}: W2 mismatch")
         t5d_checked += 1
-    assert t5d_checked >= 4, f"Expected >= 4 t5d_l9_s11 R=40 schedules, got {t5d_checked}"
+    _req(t5d_checked >= 4, f"Expected >= 4 t5d_l9_s11 R=40 schedules, got {t5d_checked}")
     print(f"[PASS] SHA-256 R=40 t5d_l9_s11 schedules: {t5d_checked}/{t5d_checked} verified bit-exact")
 
     # 2. R=43 STERN13 witnesses + 9/9 pure-RUP LRAT proofs (via hardened verify_r43_atlas.py)
@@ -318,7 +418,7 @@ def verify_pr1_contributions() -> None:
     slide_dir = ROOT / "sha256/r40/slide40_block2_cliff"
     rcpt_dir = slide_dir / "receipts"
     cnfs = sorted(rcpt_dir.glob("*.cnf"))
-    assert len(cnfs) >= 4, f"Expected >= 4 bundled Slide40 CNF/LRAT pairs, got {len(cnfs)}"
+    _req(len(cnfs) >= 4, f"Expected >= 4 bundled Slide40 CNF/LRAT pairs, got {len(cnfs)}")
     with tempfile.TemporaryDirectory(prefix="atlas_slide40_lrat_") as td:
         checker = Path(td) / "lrat_check"
         subprocess.run(
@@ -328,9 +428,9 @@ def verify_pr1_contributions() -> None:
         )
         for cp in cnfs:
             lp = cp.with_suffix(".lrat")
-            assert lp.is_file(), f"Missing LRAT proof for {cp.name}"
+            _req(lp.is_file(), f"Missing LRAT proof for {cp.name}")
             res = subprocess.run([str(checker), str(cp), str(lp)], capture_output=True, text=True, timeout=60)
-            assert res.returncode == 0 and "VERIFIED" in (res.stdout + res.stderr), f"LRAT FAIL on {cp.name}"
+            _req(res.returncode == 0 and "VERIFIED" in (res.stdout + res.stderr), f"LRAT FAIL on {cp.name}")
     print(f"[PASS] SHA-256 R=40 SLIDE40/TSB Block-2 cliff: {len(cnfs)}/{len(cnfs)} bundled n=4 pure-RUP LRAT proofs verified")
 
 
@@ -340,20 +440,23 @@ def verify_sha256_r39_b31_naf5() -> None:
     subprocess.run(
         [sys.executable, str(ROOT / "sha256/r39_b31_k31_naf5/verify_r39_b31_atlas.py")],
         check=True,
-        timeout=120,
+        timeout=300,
     )
 
 
 def main() -> int:
     verify_sha256_global_schedule_atlas()
-    verify_sha256_r40()
+    lean_verified = verify_sha256_r40()
     verify_pr1_contributions()
     verify_sha256_r39_b31_naf5()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)
     verify_blake3_witnesses()
-    print("\nALL ATLAS VERIFICATIONS PASSED 100%.")
+    if lean_verified:
+        print("\nALL ATLAS VERIFICATIONS (INCLUDING LEAN 4 CORPUS) PASSED 100%.")
+    else:
+        print("\nALL PYTHON/C++/LRAT ATLAS VERIFICATIONS PASSED (LEAN 4 CORPUS SKIPPED: lean binary unavailable).")
     return 0
 
 

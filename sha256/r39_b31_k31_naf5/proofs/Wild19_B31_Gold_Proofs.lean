@@ -3054,3 +3054,13 @@ end Wild19_B31_Gold
 #print axioms Wild19_B31_Gold.core351_e8_gauge_shift_obstruction
 #print axioms Wild19_B31_Gold.b30_vs_b31_bit30_carry_asymmetry
 #print axioms Wild19_B31_Gold.b30_e6_bit30_locks_fib_bit30
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild19_B31_Gold.bv_xor_sub_eq_mask_sub_two_and
+#print axioms Wild19_B31_Gold.S0_xor
+#print axioms Wild19_B31_Gold.S1_xor
+#print axioms Wild19_B31_Gold.s0_xor
+#print axioms Wild19_B31_Gold.e19_pm20_pm6_bit0_inactive
+#print axioms Wild19_B31_Gold.calcKp_eq_base_add_maj_sub_ch
+#print axioms Wild19_B31_Gold.fips_step_prev_a
+#print axioms Wild19_B31_Gold.fips_step_fwd_a

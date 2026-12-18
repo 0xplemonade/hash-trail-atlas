@@ -610,3 +610,7 @@ end Wild18_4DChess
 #print axioms Wild18_4DChess.s9_sfs_5gap_forces_dw9_zero
 #print axioms Wild18_4DChess.p0b_triangular_w18_w20_bijection
 #print axioms Wild18_4DChess.p0b_triangular_w16_w20_bijection
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild18_4DChess.rotl1_eq_two_mul_add_msb
+#print axioms Wild18_4DChess.p0b_triangular_w18_w20_bijection_gen

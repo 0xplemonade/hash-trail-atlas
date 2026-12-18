@@ -2,13 +2,13 @@
 
 **Author:** Dariia Porechna (`@dariolina`)
 
-> **Honest Status:** Every downstream component required for a **sub-$2^{80}$ (`~79.0`-bit) 39-round SHA-256 Standard-IV collision** on `b = 31` (`K_31-NAF5`) — the exact zero-Monte-Carlo 12-carrier closed-form rational tail (`2^{-67.712655}`), the `64×` larger Pair-A `F_9(W_9)` zero-borrow surface, ultra-sparse `hw = 84` signed-difference trails, concrete 39-round `b = 31` message-schedule champions (`tot_xor = 25`, `hw(ΔW_11) = 9`), concrete `Steps 8..17` (`9/9`, `ΔS_7 = 0`) `CORE_31-NAF5` witnesses (`hw = 108..123`), and the `< 1 s` C++17 39-step SFS finisher — is built and independently verified here.
+> **Current status.** This directory contains partial witnesses, schedules and formalized component results for a 39-round variant of SHA-256. A standard-IV result below $2^{80}$ gates remains a research goal.
 >
-> The **single remaining compute step** is closing the simultaneous 15-bit message-schedule coupling (`ΔW_11 = -Δσ_0(W_12) = -Δσ_1(W_16)` alongside `Δσ_0(W_16) = -Z` and `Δσ_0(W_17) = -ΔW_9`) inside one concrete `Steps 8..17` `CORE_31-NAF5` core. Everything below is open-sourced with a native **`0xplemonade/shaman`** Quotient-4BP (`c quotient_model 1`) CNF emitter so anyone with multi-node / GPU+SAT compute can run it directly and finish the `< 2^{80}` core.
+> A semi-free-start experiment permits a common starting value that can differ from the prescribed IV. The components here do not establish that one standard-IV instance satisfies all the required properties and the resource bounds.
 
 ---
 
-## 1. Why `K_31-NAF5` (`b = 31`) Reaches `< 2^{80}` (Whereas `K_31` Cannot)
+## 1. Conditional estimates for the 39-round variant
 
 On the 9-active-word 39-round message-schedule support `W[8, 9, 10, 11, 12, 16, 17, 24, 26]` (`ΔW[0..7] = 0`, `ΔW[13..15] = 0`, `ΔW[18..23] = 0`, `ΔW[25] = 0`, `ΔW[27..38] = 0`) with `ΔW_8 = ΔW_{10} = ΔW_{17} = ΔW_{26} = H = 2^{31}` and `ΔW_{24} = +Z = +\texttt{0x06020000}`:
 
@@ -22,7 +22,7 @@ On the 9-active-word 39-round message-schedule support `W[8, 9, 10, 11, 12, 16, 
 | **Row 28 (`Δσ_1(W_{26}) = -ΔW_{12}`)** | `1 / 8` (`16/128` uniform across all 8 signs) | **`-3.000000`** | **`+0.830` bits** (`vs 9/128`) |
 | **Pair-A `F_9(W_9)` Zero-Borrow Surface (`W_9 = A - B`)** | `2^{16}` free `A` × `2^{19}` zero-borrow `B` (`2^{-10.0}` total `F_9`) | **`65,536 A_0/CV`, `2^{-10.0}` `F_9`** | **`64×` larger** (`32× A_0 × 2× F_9`) |
 
-Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bits on `b = 30`'s `2^{-74.317}` tail = `+11.767` bits overhead, before `b = 31`'s unlocked `A_2[30]` twin `S_{15}`-sharing and `64×` `F_9` savings), any concrete full-schedule `CORE_31-NAF5` core immediately yields a **`~78.8–79.5`-bit (`< 2^{80}`)** 39-round SHA-256 Standard-IV collision attack.
+The projected 78.8–79.5 log₂ gate cost extrapolates from an earlier configuration. The table gives component estimates. It cannot certify the complete online cost, memory footprint or advice size of a new instance.
 
 ---
 
@@ -49,7 +49,7 @@ Combined with the verified Double-Claw v5.3 online gate efficiency (`86.084` bit
 
 7. **Unlocking `free_A1011` (`+65b` Density), Exact Modular `W[12]`, & `S > 14` Carry-Expanded `xE_{17}` Without Breaking `< 2^{80}`:**
    - Locking `A_{10} = B_{10}` and `A_{11} = B_{11}` + strict zero-carry `xW_{12} = M_{12}` on a single `S = \mathrm{hw}(xE_{17}) + \mathrm{hw}(\Sigma_1(xE_{17})) = 10` mask starves expected solution density in Lamb's 18-equation carry-TM atlas (`\log_2 \mathbb{E}[\#\text{sols}] \approx -114`).
-   - **Zero-online-cost (`0.000b`) relaxations (`naf5_freeA1011_modW12_modBack_pair{A,B}_q4bp`):** Double-Claw (`Steps 0..8`) only reads `S_7` and `(ΔA_8, ΔE_8) = (H, H)`, and the `Steps 18..38` tail never reads `xA_{10}, xA_{11}, xW_{12}, xA_{14}, xE_{14}, xE_{15}`! Unlocking `B_{10} \ne A_{10}` and `B_{11} \ne A_{11}` (`+65b` density, dissolving `Bridge(10 <-> 14)` and `Bridge(11 <-> 15)`), relaxing `W_{12}` to exact modular `ΔW_{19} = ΔW_{12} + Δσ_1(W_{17}) = 0` and `ΔW_{27} = Δσ_0(W_{12}) + ΔW_{11} = 0` (just as `CORE_351` carries in `W_{12}`, keeping `xW_{16} = M_9` so `0/128` dead `W_{11}` classes and Row 28 `1/8` are untouched), and freeing modular carries on `(A_{14}, E_{14}, E_{15}, A_{16})` preserves the **`2^{-67.712655}` tail with `0.000` bits loss**.
+   - **Zero-online-cost (`0.000b`) relaxations (`naf5_freeA1011_modW12_modBack_pair{A,B}_q4bp`):** Double-Claw (`Steps 0..8`) only reads `S_7` and `(ΔA_8, ΔE_8) = (H, H)`, and once the Step-15..17 differential boundary `(A_{15..17}, E_{15..17})` is preserved, the `Steps 18..38` tail never reads `xA_{10}, xA_{11}, xW_{12}, xA_{14}, xE_{14}, xE_{15}` (`Wild16_S21_K30NAF6.lean` formalizes Step-14/15 `A_{10}/A_{11}` isolation, exact `W_{14}` cancellation, and Step-15 Markov-boundary eviction). Unlocking `B_{10} \ne A_{10}` and `B_{11} \ne A_{11}` (`+65b` density, dissolving `Bridge(10 <-> 14)` and `Bridge(11 <-> 15)`), relaxing `W_{12}` to exact modular `ΔW_{19} = ΔW_{12} + Δσ_1(W_{17}) = 0` and `ΔW_{27} = Δσ_0(W_{12}) + ΔW_{11} = 0` (just as `CORE_351` carries in `W_{12}`, keeping `xW_{16} = M_9` so `0/128` dead `W_{11}` classes and Row 28 `1/8` are untouched), and freeing modular carries on `(A_{14}, E_{14}, E_{15}, A_{16})` preserves the **`2^{-67.712655}` tail with `0.000` bits loss**.
    - **Crossing `S > 14` with `100%` (`30/30`) tail survival (`naf5_freeA1011_modW12_{carryE17,s16plus}_pairA_q4bp`):** Replacing `xE_{17} = \texttt{0x01084801}` (`S = 10`) with modular `F_{17} = E_{17} + \texttt{0x00f7b7ff}` constrained only to avoid `Y_3 \cup xE_{16} = \texttt{0x003022c0}` (`\mathrm{hw}(xE_{17}) \le 8`) admits **`30` carry masks across `S \in \{10, 12, 14, 16, 18, 20, 22\}` (`24` masks at `S \ge 16`, `0/30` dead tail masks)**, with `S = 16` (`\texttt{0x0308c801}`, `\texttt{0x0108c803}`) costing just **`+2.000` bits** (`< 2^{80}` end-to-end!).
 
 ---
@@ -110,7 +110,7 @@ See **[`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md)** for our compl
 | Asset | Description |
 |---|---|
 | [`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md) | Full family catalog (`190324_W12_E18Z`, `K_31-NAF5+2`, `b=31` H-Flip, `K_31-CH18-V5` `2^{-62.77}`, `Z2BIT` `2^{-54.37}..2^{-60.37}`, `b=29 +H29`, `K_30-NAF6`, 40R `Z1819` portability), proven traps, and 4-track open plan |
-| [`proofs/`](proofs/) | **24 standalone pure-kernel Lean 4 proof modules** (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) covering all R=39 families, obstructions, and concrete 39R SFS witness |
+| [`proofs/`](proofs/) | 24 standalone Lean modules. [The proof inventory](SUB80_FAMILIES_AND_PLAN.md#2-research-families-and-lean-proof-inventory) explains what the source checks and Lean run each establish. |
 | [`../r40/proofs/`](../r40/proofs/) | **5 additional pure-kernel Lean 4 modules** (`Sha256R40QuotientAndObstructions`, `Wild4_R40_K29_Z1819`, `Sha256R40Z1619AndFreeW12Laws`, `Wild5_ClassZ_S7_R40`, `Wild8_W16DichotomyAndBlock2Bijection`) |
 | [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) | Standalone compact constant-folded + column-canceling Quotient-4BP+QS CNF emitter for `b=31` H-Flip (`4` targets, `~13.9k` vars, DRAT-verified w/ Wave-12 `QS`) and `b=29 +H29` (`~13.5k` vars) |
 | [`specs/`](specs/) | `6` GPU-DPLL / VRAM-beam `.spec` files (`b31` H-Flip `hwE15=1`/`01094801`/`01094841`/`010a4801`, `b29` `K29-NAF5`, `b30` `K30-NAF6`) |

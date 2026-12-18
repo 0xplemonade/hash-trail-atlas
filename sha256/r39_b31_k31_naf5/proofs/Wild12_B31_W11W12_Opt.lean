@@ -1422,3 +1422,7 @@ end Wild12B31W11W12Opt
 #print axioms Wild12B31W11W12Opt.b31_w12_winner_dual_fiber_disjoint_sound
 #print axioms Wild12B31W11W12Opt.b31_w12_baseline_fiberB_iff
 #print axioms Wild12B31W11W12Opt.b31_w16_winner_hits_carry_branch
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild12B31W11W12Opt.s0_32_xor
+#print axioms Wild12B31W11W12Opt.s1_32_xor

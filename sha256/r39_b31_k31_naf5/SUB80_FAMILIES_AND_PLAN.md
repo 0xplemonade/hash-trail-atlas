@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Current Baseline & Where the `5.75`-Bit Sub-$2^{80}$ Gap Lives
+## 1. Reported baseline and the remaining gap to $2^{80}$
 
 On our live verified `b = 31` (`s = 8`) witness **`190324_W12_E18Z`** (`dW[8]=dW[10]=dW[17]=dW[26]=2^{31}`, `dW[24]=+0x06020000`, `xE[17]=0x01053803`, `hw=8`, clearing both hidden Step-18 carry-highway cliffs `E[18][17]=0` and `E[18][25]=0`), exact `collision-gates-v3` accounting decomposes as:
 
@@ -23,9 +23,11 @@ $$\log_2(\text{cost}) = \underbrace{\log_2\!\left(\frac{\ln(1/(1-p)) \cdot B_{\t
 
 ---
 
-## 2. Complete Catalog of Our Families & Verified Pure-Kernel Lean 4 Proofs
+## 2. Research families and Lean proof inventory
 
-All **29** proof files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha256/r40/proofs/`) are standalone pure-kernel Lean 4 (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms, every public theorem audited via `#print axioms`).
+The 29 standalone Lean files contain 466 public theorem declarations. The 24 files in this directory account for 311. The five files in `../r40/proofs/`, including the [40-round quotient module](../r40/proofs/Sha256R40QuotientAndObstructions.lean), account for 155. Counts below include public helper theorems and exclude private declarations. A file may be cited in more than one section.
+
+Each theorem has a corresponding `#print axioms` command. The source inventory counts commands. A completed Lean run checks the declarations and reports the dependencies for each public theorem. The verifier permits only `propext`, `Classical.choice` and `Quot.sound` in those reports. A theorem establishes its stated conclusion under its hypotheses. Separate witnesses can satisfy different properties without satisfying them jointly.
 
 ### Family 1 — `b = 31`, `s = 8`, `E18Z` Realized Baseline (`190324_W12_E18Z`)
 - **Tail:** `2^{-73.13}` point / `2^{-73.31}` Bonferroni CP99 (`hw(xE17) = 8`, both hidden Step-18 cliffs `E[18][17]=0` (`+5.40b`) and `E[18][25]=0` (`+0.52b`) unconditionally cleared for 100% of `w18`).
@@ -33,8 +35,8 @@ All **29** proof files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha2
 - **Lean 4 Proofs:**
   - [`proofs/Sha256R39B31V61Proofs.lean`](proofs/Sha256R39B31V61Proofs.lean) — 22 theorems: unmodified FIPS-180-4 39R spec, universal & concrete Step-18 hidden-highway laws (`E18[17]=0, E18[25]=0`), `v6.1` circuit identities, `popcount(surv19) <= 3`, `Suffix24` equivalence, and concrete 39R SFS collision witness `190324-SFS-W01`.
   - [`proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean`](proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean) — 12 theorems: Lamb's `P1-D1` (`W18(a3)` single-variable law), `P1-D8` (`cv4..7` independence of `e0..e7, W4..W11`), `G2_ASYM_CHAR_CORE`, and exact `rol1` bit-0 defect law.
-  - [`proofs/Wild12_B31_W11W12_Opt.lean`](proofs/Wild12_B31_W11W12_Opt.lean) — 22 theorems: exact 8-value `dW[12]` image, `2^{26}` `W[17]` bijection, commutator identity `s1(0x11002000) = s0(0x00205000) = 0x14044aa8`, and zero-carry NAF rigidity.
-  - [`proofs/Wild19_B31_Gold_Proofs.lean`](proofs/Wild19_B31_Gold_Proofs.lean) — 24 theorems: Step-21 odd-parity obstruction (refutes every bit-0-sealed `xE17` mask), exact 12-equation `W_L[11] ∈ (T1 ∪ T2)` affine characterization, and `b=30` vs `b=31` gap.
+  - [`proofs/Wild12_B31_W11W12_Opt.lean`](proofs/Wild12_B31_W11W12_Opt.lean) — 24 theorems: exact 8-value `dW[12]` image, `2^{26}` `W[17]` bijection, commutator identity `s1(0x11002000) = s0(0x00205000) = 0x14044aa8`, and zero-carry NAF rigidity.
+  - [`proofs/Wild19_B31_Gold_Proofs.lean`](proofs/Wild19_B31_Gold_Proofs.lean) — 32 theorems: Step-21 odd-parity obstruction (refutes every bit-0-sealed `xE17` mask), exact 12-equation `W_L[11] ∈ (T1 ∪ T2)` affine characterization, and `b=30` vs `b=31` gap.
 
 ### Family 2 — `b = 31`, `s = 8`, `K_31-NAF5` & `K_31-NAF5+2` (`dE17 = 0x00f7b7ff`)
 - **Tail:** Exact rational 12-carrier tail **`2^{-67.712655}`** (Tier-1) / `2^{-68.552381}` (unfiltered, `0/128` dead classes) on `xE17 = 0x01084801` (`hw = 5`, `S = 10`). When `E16` matches `E17`'s `-1` signs at bits `{0, 14}` (**`K_31-NAF5+2`**), `dCh19` becomes invariant across the 4-point `{bit 0, bit 14}` coset of `E18`, giving an exact **`4x` (`+2.000b`)** `|e18_base|` expansion.
@@ -44,9 +46,9 @@ All **29** proof files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha2
   - **By contrast, `S = 24..28` has `~376k` masks (`E_shell` jumps to `2^{-2.1}, 2^{-0.6}, 2^{-0.02}`)** — abundant real cores exist there, and become `< 2^{80}` as soon as online overhead drops from `+12.4b` to `+6.5b..+8.5b` (Track 1 below)!
 - **Lean 4 Proofs:**
   - [`proofs/K31Naf5Plus2TailLaw.lean`](proofs/K31Naf5Plus2TailLaw.lean) — 7 theorems: unique NAF-5 sign forcing, exact `dCh19` invariance, bit-sign dichotomy, and exact `4x` (`+2.000b`) `|e18_base|` expansion.
-  - [`proofs/Sha256R39Core31Naf5.lean`](proofs/Sha256R39Core31Naf5.lean) — 6 theorems: `CORE_31-NAF5` gauge symmetries and 6-bit linear invariants.
+  - [`proofs/Sha256R39Core31Naf5.lean`](proofs/Sha256R39Core31Naf5.lean) — 7 theorems: `CORE_31-NAF5` gauge symmetries and 6-bit linear invariants.
   - [`proofs/Sha256R39BitVecTheorems.lean`](proofs/Sha256R39BitVecTheorems.lean) — 11 theorems: exact `19/128 > 1/8` carry-class laws.
-  - [`proofs/Wild9_Sub80R39_ExactTailLaws.lean`](proofs/Wild9_Sub80R39_ExactTailLaws.lean) — 19 theorems: sub-$2^{80}$ exact tail collapse laws, `W[17]` modular invariance, and Double-Claw `a3` perturbation laws.
+  - [`proofs/Wild9_Sub80R39_ExactTailLaws.lean`](proofs/Wild9_Sub80R39_ExactTailLaws.lean) — 20 theorems: sub-$2^{80}$ exact tail collapse laws, `W[17]` modular invariance, and Double-Claw `a3` perturbation laws.
 
 ### Family 3 — `b = 31` Bit-31 **H-Flip** (`dA16 = (-Z)^H = 0x79fe0000`, `free_A1011`)
 - **Structure:** Flips bit 31 of `A16` (`xA16 ∈ {0x86020000, 0x8a020000}`, `dA16 = 0x79fe0000`) with exact Row-20 RHS `0x80000000` and explicit `+Maj_18` Step-18 wormhole (`dE14 + dS1(E17) + dCh(E17,E16,E15) + dMaj(A17,A16,A15) = 2^{31}`). Frees `A[10], A[11], A[14], E[10..12]` with a single `hw(xE10) <= 16` online cap.
@@ -76,9 +78,9 @@ All **29** proof files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha2
 - **`b = 29 +H29` (`dA18 = -2^{29}`, `Z_29 = 0x01808000`, `dxE13[0]=1, E13[1..31]=EQ`):** Completely outside `b = 31, s = 8`; emitted by [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) (`h29_flip=True`, `dA16 = -Z_29 + 2^{29} = 0x1e7f8000`), alongside the unflipped sibling GPU spec [`specs/b29_S21_K29_NAF5_exact.spec`](specs/b29_S21_K29_NAF5_exact.spec) (`dA16 = +Z_29 = 0x01808000`).
 - **`b = 30` (`K_30-NAF6`):** Minimum `S1` wrap-around weight `6` (vs `5` on `b = 31`); GPU spec [`specs/b30_S21_UNCONSTR_NAF6.spec`](specs/b30_S21_UNCONSTR_NAF6.spec).
 - **Lean 4 Proofs:**
-  - [`proofs/Wild16_S21_K30NAF6.lean`](proofs/Wild16_S21_K30NAF6.lean) — 13 theorems (`K_30-NAF6` weight-6 floor, `E6W5_S21` exact Step 19..21 closure for `negZ`/`posZ`, Step-18/19 sign audit).
+  - [`proofs/Wild16_S21_K30NAF6.lean`](proofs/Wild16_S21_K30NAF6.lean) — 15 theorems (`K_30-NAF6` weight-6 floor, `E6W5_S21` exact Step 19..21 closure for `negZ`/`posZ`, Step-18/19 sign audit).
   - [`proofs/DofAlgebraRefutations.lean`](proofs/DofAlgebraRefutations.lean) — 5 theorems (proves the `b=29` `q_delta12` `0x40000000` sign trap, `L13 => dE14=0`, mod-32/64 `dA14` waist forcing).
-  - [`proofs/Wild18_4DChess_Holonomy_Singularity.lean`](proofs/Wild18_4DChess_Holonomy_Singularity.lean) — 13 theorems (carry-seam holonomy, bit-31 unique carry-free sink, `NAF6-B6` bit-18 topological obstruction, `s=9` SFS shift impossibility).
+  - [`proofs/Wild18_4DChess_Holonomy_Singularity.lean`](proofs/Wild18_4DChess_Holonomy_Singularity.lean) — 15 theorems (carry-seam holonomy, bit-31 unique carry-free sink, `NAF6-B6` bit-18 topological obstruction, `s=9` SFS shift impossibility).
 
 ### Family 7 — 40-Round `r40-003(k=29)` `Z1819`/`Z17_19`/`Z16_19` + `W[28]` Fiber & 39R Portability
 Directly addressing what from our 40R work transfers down to 39R:
@@ -87,10 +89,10 @@ Directly addressing what from our 40R work transfers down to 39R:
   1. **Exact carried-fiber lifting (`W[28]` `17 * 2^{24}` fiber & `free_dw12` 8-branch lift):** Allowing 1-carry/multi-branch fibers instead of strict zero-carry locks unlocks massive schedule density (`81x` on `Z2BIT`, and aligns directly with Lamb's `E15` carry-lift jumping `0x01053801`/`0x09194805` from `0/64 -> 62..64/64`).
   2. **Double-Claw `v6.2` gate/control collapse (`-83.46B` g/SW -> `85.7629g`):** Fully portable to any `b = 30` (`CORE_351`), `b = 31`, or `b = 29` core.
 - **Lean 4 Proofs (in [`../r40/proofs/`](../r40/proofs/)):**
-  - [`../r40/proofs/Wild4_R40_K29_Z1819.lean`](../r40/proofs/Wild4_R40_K29_Z1819.lean) — 25 theorems (`[s1, s0]`, `W[28]` `17*2^{24}` fiber, gauge-5 lift, `Z1819` `Ch_23..25` collapse, 11R FIPS `S_29=0` witness).
+  - [`../r40/proofs/Wild4_R40_K29_Z1819.lean`](../r40/proofs/Wild4_R40_K29_Z1819.lean) — 86 theorems (`[s1, s0]`, `W[28]` `17*2^{24}` fiber, gauge-5 lift, `Z1819` `Ch_23..25` collapse, 11R FIPS `S_29=0` witness).
   - [`../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean`](../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean) — 10 theorems (23-round 40R `Z17_19`/`Z16_19` FIPS collision witness + R39 `Z2BIT` `free_dw12`).
-  - [`../r40/proofs/Wild5_ClassZ_S7_R40.lean`](../r40/proofs/Wild5_ClassZ_S7_R40.lean) — 14 theorems (`Class-Z` R=40 & `S7`).
-  - [`../r40/proofs/Wild8_W16DichotomyAndBlock2Bijection.lean`](../r40/proofs/Wild8_W16DichotomyAndBlock2Bijection.lean) — 13 theorems (`W[16]` carry-forced dichotomy & Block-2 bijection).
+  - [`../r40/proofs/Wild5_ClassZ_S7_R40.lean`](../r40/proofs/Wild5_ClassZ_S7_R40.lean) — 22 theorems (`Class-Z` R=40 & `S7`).
+  - [`../r40/proofs/Wild8_W16DichotomyAndBlock2Bijection.lean`](../r40/proofs/Wild8_W16DichotomyAndBlock2Bijection.lean) — 15 theorems (`W[16]` carry-forced dichotomy & Block-2 bijection).
 
 ---
 
@@ -119,9 +121,9 @@ To save community compute and speed up any SHA-256 R=39 SAT / GPU-DPLL solver, e
 
 ---
 
-## 4. Open Collaborative Plan to Break `< 2^{80}` (`76g–79.5g`)
+## 4. Open research plan and projected costs
 
-Because we do not have enough compute alone to sweep every high-density sub-$2^{80}$ family, we are laying out our exact 4-track plan openly for anyone who wants to collaborate or run targets on multi-node CPU/GPU clusters:
+The figures in this section are projections. The cost target concerns a 39-round experiment with a prescribed initial value. A semi-free-start witness, a conditional probability and a solver timeout each answer different questions. An end-to-end claim needs the same configuration to support the initial-value condition, cost, success probability, memory use and advice size.
 
 ### Track 1 — Collapse Online Overhead (`+12.4b -> +6.5b..+8.5b`) So Abundant `S = 24..28` Cores Go Sub-$2^{80}$
 - **Why this is the highest-probability path:** In `S = 24..28`, `~376,000` masks exist and `E_shell` jumps to `2^{-2.1} .. 2^{-0.02}` (abundant real cores exist, especially with `Z0 + Z1 = 0xF1002000`, all 16 `-dS1(Y0)` `dE16` offsets, and unlocked `E15` carries).
@@ -141,7 +143,7 @@ Targets whose tail starts at **`2^{-54.4}` to `2^{-62.8}`** (giving `15–25` bi
 - Combine Lamb's exact `Z1 = 0xF1002000` + 16 `-dS1(Y0)` `dE16` + `E15` carry-lift + `altA15_0c` Step-18 rules with our `0.95s`-median Wave-12 `QS` (`c q_s0`/`c q_s1` + `7` `w-elim` `q_deltas` + `--gauss --set congruence=1 --keep=8`) encoding to rapidly harvest high-`|S17*|` cores (`|S17*| >= 32..128`) for Track 1.
 
 ### Track 4 — Open Benchmarking & Shared Artifact Verification
-- Re-verify all **29** pure-kernel Lean 4 files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha256/r40/proofs/`) directly with `lean <file>.lean` (zero Mathlib / zero external deps).
+- From the repository root, run `python3 verify_lean.py` with the toolchain in `lean-toolchain`. The verifier checks the 29 modules and matches each public theorem to its axiom report. `python3 verify_lean.py --inventory-only` compares source declarations and audit commands without invoking Lean.
 - Regenerate compact H-Flip and `b = 29 +H29` Quotient-4BP CNFs (~5s CPU):
   ```bash
   python3 -B sha256/r39_b31_k31_naf5/build_r39_hflip_and_b29_q4bp.py emit ./sub80_cnfs

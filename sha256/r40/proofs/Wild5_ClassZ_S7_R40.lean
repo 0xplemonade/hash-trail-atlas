@@ -942,3 +942,13 @@ theorem s7_r40_terminal_collision_interface {w : Nat}
 #print axioms s7_r40_terminal_collision_interface
 
 end Wild5ClassZS7R40
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild5ClassZS7R40.s0_32_zero
+#print axioms Wild5ClassZS7R40.s1_32_zero
+#print axioms Wild5ClassZS7R40.s0_32_xor
+#print axioms Wild5ClassZS7R40.s1_32_xor
+#print axioms Wild5ClassZS7R40.s0_32_inj
+#print axioms Wild5ClassZS7R40.s1_32_inj
+#print axioms Wild5ClassZS7R40.shaStep_common_word_iff
+#print axioms Wild5ClassZS7R40.shaStep_active_word_collision_iff

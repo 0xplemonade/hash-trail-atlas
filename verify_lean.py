@@ -1,0 +1,136 @@
+"""Audit the atlas's standalone, single-namespace Lean modules.
+
+Source inventory is a consistency check for the conventions of this corpus.
+Only the Lean run checks proofs and their reported axiom dependencies.
+"""
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parent
+PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 24, "sha256/r40/proofs": 5}
+ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
+BLOCK = re.compile(r"/-|-/")
+
+
+def strip_comments(text):
+    """Mask comments, including nested /- -/ comments, preserving line numbers."""
+    parts, pos = [], 0
+    start = re.compile(r'/-|--[^\n]*|"(?:[^"\\]|\\.)*"')
+    while match := start.search(text, pos):
+        parts.append(text[pos:match.start()])
+        pos = match.end()
+        if match[0] == "/-":
+            depth = 1
+            while depth:
+                mark = BLOCK.search(text, pos)
+                if not mark:
+                    raise ValueError("unclosed Lean block comment")
+                depth += 1 if mark[0] == "/-" else -1
+                pos = mark.end()
+        parts.append(" " + "\n" * text.count("\n", match.start(), pos))
+    parts.append(text[pos:])
+    return "".join(parts)
+
+
+DECL = re.compile(r"^(?:(?:public|protected)\s+)?(?:theorem|lemma)\s+([\w']+)(?=\s|:|$)")
+PRINT = re.compile(r"#print\s+axioms\s+([\w.']+)")
+FORBIDDEN = re.compile(r"\b(?:sorry|admit|sorryAx|bv_decide|native_decide|axiom)\b")
+THEOREM = re.compile(r"\b(?:theorem|lemma)\b")
+
+
+def inventory(text):
+    ns = None
+    opened = False
+    declared, prints = Counter(), {}
+    for number, line in enumerate(strip_comments(text).splitlines(), 1):
+        line = line.strip()
+        if bad := FORBIDDEN.search(line):
+            raise ValueError(f"line {number}: disallowed token {bad[0]}")
+        if line.startswith("namespace "):
+            if opened:
+                raise ValueError(f"line {number}: expected one namespace")
+            ns, opened = line.split()[1], True
+        elif line.startswith("end "):
+            if line.split()[1] != ns:
+                raise ValueError(f"line {number}: namespace mismatch")
+            ns = None
+        elif line.startswith("#print"):
+            cmd = PRINT.fullmatch(line)
+            if not cmd:
+                raise ValueError(f"line {number}: unexpected print command")
+            name = cmd[1]
+            prints[number] = f"{ns}.{name}" if ns and "." not in name else name
+        elif match := DECL.match(line):
+            if not ns:
+                raise ValueError(f"line {number}: expected namespaced theorem")
+            declared[f"{ns}.{match[1]}"] += 1
+        elif THEOREM.search(line) and not line.startswith(("private theorem ", "private lemma ")):
+            raise ValueError(f"line {number}: unsupported declaration form")
+    if ns or not declared or any(v != 1 for v in declared.values()):
+        raise ValueError("expected a closed namespace with unique public theorems")
+    requests = Counter(prints.values())
+    if requests != declared:
+        raise ValueError(f"missing checks {declared - requests}, unexpected checks {requests - declared}")
+    return prints
+
+
+REPORT = re.compile(r"'(.+)' (?:does not depend on any axioms|depends on axioms:\s*\[([^\]]*)\])")
+
+
+def check_messages(lines, expected):
+    remaining = expected.copy()
+    for raw in lines:
+        msg = json.loads(raw)
+        body = msg["data"].strip()
+        if msg["severity"] == "error" or (msg["severity"] == "warning" and "sorry" in body):
+            raise ValueError(body)
+        result = REPORT.fullmatch(body)
+        if not result:
+            continue
+        row = msg["pos"]["line"]
+        if msg["severity"] != "information" or remaining.pop(row, None) != result[1]:
+            raise ValueError(f"unexpected axiom report at line {row}: {body}")
+        if result[2] is not None:
+            deps = {a.strip() for a in result[2].split(",")}
+            if deps - ALLOWED:
+                raise ValueError(f"{result[1]} depends on disallowed axioms {deps - ALLOWED}")
+    if remaining:
+        raise ValueError(f"Lean did not report all requested names: {remaining}")
+
+
+def verify_corpus(root, lean):
+    files = []
+    for folder, count in PROOF_DIRS.items():
+        group = sorted((root / folder).glob("*.lean"))
+        if len(group) != count:
+            raise ValueError(f"{folder}: expected {count} modules, found {len(group)}")
+        files.extend(group)
+    total = 0
+    for path in files:
+        try:
+            expected = inventory(path.read_text(encoding="utf-8"))
+            if lean:
+                run = subprocess.run(
+                    [lean, "-j1", "--json", str(path)],
+                    capture_output=True, text=True, cwd=root,
+                )
+                if run.returncode:
+                    raise ValueError(f"Lean exited {run.returncode}\n{run.stdout}{run.stderr}")
+                check_messages(run.stdout.splitlines(), expected)
+        except (ValueError, KeyError) as err:
+            raise ValueError(f"{path.name}: {err}") from err
+        total += len(expected)
+    status = "Lean checked" if lean else "source inventory only, no proofs checked"
+    print(f"{len(files)} modules, {total} public theorems ({status})")
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inventory-only", action="store_true", help="skip Lean and compare source names only")
+    args = parser.parse_args()
+    verify_corpus(ROOT, None if args.inventory_only else os.environ.get("LEAN_BIN") or "lean")

@@ -516,3 +516,6 @@ theorem sha2_all_width_core31_w012_bijective_lift {w : Nat}
 #print axioms sha2_all_width_core31_w012_bijective_lift
 
 end Core31Naf5
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Core31Naf5.bitvec_sub_xor_eq_common_mask

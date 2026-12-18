@@ -2392,33 +2392,100 @@ theorem a10_a11_step14_step15_isolation
     generalize e11 + S1 e14 + ch e14 e13 e12 + k15 + w15 = t1
     rw [bv_add_sub_add_right]
 
-/-- **Theorem 3b (`steps_ge_16_zero_tail_cost_independence`)**:
-    For fixed `(A12..A15, E12..E15)` (a subset of `(A12..A18, E12..E18)`) and ANY schedule tail
-    `kw_tail` starting at Step 16 (message expansion `W[16..38]` is already determined solely by
-    `W[0..15]`, never touching `A[10]` or `A[11]`), ALL compression states `shaRun s15 kw_tail`
-    and all left/right differences for `t >= 16` are 100% invariant under ANY change to `(A10, A11)`
-    (including `hw(dA10) <= 1, hw(dA11) <= 1`), proving zero tail cost! -/
-theorem steps_ge_16_zero_tail_cost_independence
-    (A12L A13L A14L A15L E12L E13L E14L E15L : W32)
-    (A12R A13R A14R A15R E12R E13R E14R E15R : W32)
-    (A10L A10L' A11L A11L' A10R A10R' A11R A11R' : W32)
+/-- **Theorem 3b (`step14_a10_a11_w14_exact_cancellation`)**:
+    Starting from REAL Step-13 SHA-256 states `s13` and `s13'` parameterized by `(a10, a11, a11')`
+    (with `Δ = maj a13 a12 a11' - maj a13 a12 a11`, `a10' = a10 + Δ`, and compensating
+    `w14' = w14 - Δ`), running `shaStep` at Step 14 produces identical `a, b, c, e, f, g, h`
+    registers (`s14'.a = s14.a ∧ s14'.e = s14.e`) while isolating the remaining perturbation in
+    `s14'.d = a11'`. Non-vacuity (genuine `a10' ≠ a10`, `a11' ≠ a11`, `w14' ≠ w14`) is established
+    separately by `step14_a10_a11_w14_exact_cancellation_nontrivial_witness`. -/
+theorem step14_a10_a11_w14_exact_cancellation
+    (a13 a12 a11 a11' a10 e13 e12 e11 e10 k14 w14 : W32) :
+    let Δ    : W32 := maj a13 a12 a11' - maj a13 a12 a11
+    let s13  : ShaState := { a := a13, b := a12, c := a11,  d := a10,     e := e13, f := e12, g := e11, h := e10 }
+    let s13' : ShaState := { a := a13, b := a12, c := a11', d := a10 + Δ, e := e13, f := e12, g := e11, h := e10 }
+    let s14  := shaStep s13  k14 w14
+    let s14' := shaStep s13' k14 (w14 - Δ)
+    s14'.a = s14.a ∧ s14'.b = s14.b ∧ s14'.c = s14.c ∧ s14'.d = a11' ∧
+    s14'.e = s14.e ∧ s14'.f = s14.f ∧ s14'.g = s14.g ∧ s14'.h = s14.h := by
+  dsimp only [shaStep]
+  have bv32_add_neg : ∀ x : W32, x + -x = 0#32 := fun x => by
+    rw [← BitVec.sub_eq_add_neg, BitVec.sub_self]
+  have bv32_neg_sub : ∀ a b : W32, -(a - b) = b + -a := fun a b => by
+    have hl : -(a - b) + (a - b) = 0#32 := by rw [BitVec.add_comm]; exact bv32_add_neg _
+    have hr : (b + -a) + (a - b) = 0#32 := by
+      rw [BitVec.sub_eq_add_neg, BitVec.add_assoc b (-a), ← BitVec.add_assoc (-a) a,
+          BitVec.add_comm (-a) a, bv32_add_neg, BitVec.zero_add, bv32_add_neg]
+    have heq : -(a - b) + (a - b) + -(a - b) = (b + -a) + (a - b) + -(a - b) := by rw [hl, hr]
+    rw [BitVec.add_assoc, bv32_add_neg, BitVec.add_zero, BitVec.add_assoc, bv32_add_neg, BitVec.add_zero] at heq
+    exact heq
+  refine ⟨?_, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
+  · generalize e10 + S1 e13 + ch e13 e12 e11 + k14 = base
+    generalize S0 a13 = s0a
+    generalize maj a13 a12 a11 = m1
+    generalize maj a13 a12 a11' = m2
+    have hsub : w14 - (m2 - m1) + m2 = w14 + m1 := by
+      rw [BitVec.sub_eq_add_neg, bv32_neg_sub, BitVec.add_assoc, BitVec.add_assoc,
+          BitVec.add_comm (-m2) m2, bv32_add_neg, BitVec.add_zero]
+    rw [BitVec.add_assoc base, BitVec.add_assoc base]
+    congr 1
+    rw [BitVec.add_comm s0a m2, BitVec.add_comm s0a m1,
+        ← BitVec.add_assoc, ← BitVec.add_assoc, hsub]
+  · generalize e10 + S1 e13 + ch e13 e12 e11 + k14 = base
+    generalize maj a13 a12 a11' - maj a13 a12 a11 = d
+    have hsub : d + (w14 - d) = w14 := by
+      rw [BitVec.sub_eq_add_neg, BitVec.add_comm d, BitVec.add_assoc,
+          BitVec.add_comm (-d) d, bv32_add_neg, BitVec.add_zero]
+    rw [BitVec.add_assoc a10, ← BitVec.add_assoc d base, BitVec.add_comm d base,
+        BitVec.add_assoc base d, hsub]
+
+theorem step14_a10_a11_w14_exact_cancellation_nontrivial_witness :
+    let a13 : W32 := 1#32; let a12 : W32 := 0#32
+    let a11 : W32 := 0#32; let a11' : W32 := 1#32
+    let a10 : W32 := 0#32; let Δ := maj a13 a12 a11' - maj a13 a12 a11
+    let w14 : W32 := 0x12345678#32; let k14 : W32 := 0xc19bf174#32
+    let s13  : ShaState := { a := a13, b := a12, c := a11,  d := a10,     e := 0#32, f := 0#32, g := 0#32, h := 0#32 }
+    let s13' : ShaState := { a := a13, b := a12, c := a11', d := a10 + Δ, e := 0#32, f := 0#32, g := 0#32, h := 0#32 }
+    let s14  := shaStep s13  k14 w14
+    let s14' := shaStep s13' k14 (w14 - Δ)
+    (a10 + Δ ≠ a10) ∧ (a11' ≠ a11) ∧ (w14 - Δ ≠ w14) ∧
+    s14'.a = s14.a ∧ s14'.e = s14.e ∧ s14'.d ≠ s14.d := by
+  decide
+
+/-- **Theorem 3c (`steps_ge_16_markov_boundary_eviction`)**:
+    (1) **Register eviction (`s13 -> s15`)**: After two real `shaStep` rounds (Steps 14 and 15),
+    registers `c, d, g, h` of `s15` are identically `(a13, a12, e13, e12)`, structurally evicting
+    `a10` and `a11` from the shift history.
+    (2) **Markov boundary determinism (`t >= 16`)**: Whenever two pairs of real Step-13 -> Step-15
+    executions arrive at identical Step-15 boundary states (`hs15L`, `hs15R`), ALL Step `>= 16`
+    states and left/right modular and XOR differences under `shaRun` are identical.
+    (Note: this is a deterministic Markov-boundary theorem on equal Step-15 states; empirical tail
+    probability preservation under free `A10/A11` requires keeping the Step-15..17 differential
+    boundary fixed separately.) -/
+theorem steps_ge_16_markov_boundary_eviction
+    (s13L s13L' s13R s13R' : ShaState)
+    (k14 k15 w14L w14L' w15L w15L' w14R w14R' w15R w15R' : W32)
     (kw_tailL kw_tailR : List (W32 × W32)) :
-    let mkS15 (a15 a14 a13 a12 e15 e14 e13 e12 _a10 _a11 : W32) : ShaState :=
-      { a := a15, b := a14, c := a13, d := a12, e := e15, f := e14, g := e13, h := e12 }
-    let s15L  := mkS15 A15L A14L A13L A12L E15L E14L E13L E12L A10L  A11L
-    let s15L' := mkS15 A15L A14L A13L A12L E15L E14L E13L E12L A10L' A11L'
-    let s15R  := mkS15 A15R A14R A13R A12R E15R E14R E13R E12R A10R  A11R
-    let s15R' := mkS15 A15R A14R A13R A12R E15R E14R E13R E12R A10R' A11R'
-    let outL  := shaRun s15L  kw_tailL
-    let outL' := shaRun s15L' kw_tailL
-    let outR  := shaRun s15R  kw_tailR
-    let outR' := shaRun s15R' kw_tailR
-    outL' = outL ∧ outR' = outR ∧
-    (outR'.a - outL'.a = outR.a - outL.a) ∧
-    (outR'.e - outL'.e = outR.e - outL.e) ∧
-    (outR'.a ^^^ outL'.a = outR.a ^^^ outL.a) ∧
-    (outR'.e ^^^ outL'.e = outR.e ^^^ outL.e) := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    let s15L  := shaStep (shaStep s13L  k14 w14L)  k15 w15L
+    let s15L' := shaStep (shaStep s13L' k14 w14L') k15 w15L'
+    let s15R  := shaStep (shaStep s13R  k14 w14R)  k15 w15R
+    let s15R' := shaStep (shaStep s13R' k14 w14R') k15 w15R'
+    (s15L.c = s13L.a ∧ s15L.d = s13L.b ∧ s15L.g = s13L.e ∧ s15L.h = s13L.f) ∧
+    (s15L' = s15L → s15R' = s15R →
+      let outL  := shaRun s15L  kw_tailL
+      let outL' := shaRun s15L' kw_tailL
+      let outR  := shaRun s15R  kw_tailR
+      let outR' := shaRun s15R' kw_tailR
+      outL' = outL ∧ outR' = outR ∧
+      (outR'.a - outL'.a = outR.a - outL.a) ∧
+      (outR'.e - outL'.e = outR.e - outL.e) ∧
+      (outR'.a ^^^ outL'.a = outR.a ^^^ outL.a) ∧
+      (outR'.e ^^^ outL'.e = outR.e ^^^ outL.e)) := by
+  refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_⟩
+  intro hL hR
+  dsimp only
+  rw [hL, hR]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- ============================================================================
 -- Axiom Verification (MUST show ONLY standard Lean axioms!)
@@ -2436,6 +2503,8 @@ theorem steps_ge_16_zero_tail_cost_independence
 #print axioms step18_ae_arbitrary_dA18_sign_law
 #print axioms b31_vs_b30_dA18_sign_symmetry
 #print axioms a10_a11_step14_step15_isolation
-#print axioms steps_ge_16_zero_tail_cost_independence
+#print axioms step14_a10_a11_w14_exact_cancellation
+#print axioms step14_a10_a11_w14_exact_cancellation_nontrivial_witness
+#print axioms steps_ge_16_markov_boundary_eviction
 
 end Wild16S21K30NAF6

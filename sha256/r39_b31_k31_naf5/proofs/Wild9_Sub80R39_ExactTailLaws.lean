@@ -459,3 +459,6 @@ end Wild9Sub80R39
 #print axioms Wild9Sub80R39.sha256_S1_left_inv
 #print axioms Wild9Sub80R39.sha256_S1_injective
 #print axioms Wild9Sub80R39.sha256_double_claw_a3_S0_obstruction
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild9Sub80R39.S1_xor

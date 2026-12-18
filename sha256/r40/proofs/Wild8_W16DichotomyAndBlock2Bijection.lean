@@ -1093,3 +1093,7 @@ theorem block2_cv7_neutral_shift (cv : State8) (δ : BitVec 32)
 #print axioms block2_cv7_neutral_shift
 
 end Wild8W16DichotomyAndBlock2
+
+-- Complete direct axiom audit for all helper lemmas/theorems:
+#print axioms Wild8W16DichotomyAndBlock2.s0_32_xor
+#print axioms Wild8W16DichotomyAndBlock2.s1_32_xor

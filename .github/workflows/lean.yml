@@ -1,0 +1,26 @@
+name: Check Lean proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-lean:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Lean toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+          lean --version
+      - name: Test proof verification
+        run: python3 -m unittest -v test_verify_lean
+      - name: Check proofs and axiom reports
+        run: python3 verify_lean.py
