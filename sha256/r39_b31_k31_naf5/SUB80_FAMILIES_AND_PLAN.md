@@ -8,27 +8,28 @@
 
 On our live verified `b = 31` (`s = 8`) witness **`190324_W12_E18Z`** (`dW[8]=dW[10]=dW[17]=dW[26]=2^{31}`, `dW[24]=+0x06020000`, `xE[17]=0x01053803`, `hw=8`, clearing both hidden Step-18 carry-highway cliffs `E[18][17]=0` and `E[18][25]=0`), exact `collision-gates-v3` accounting decomposes as:
 
-$$\log_2(\text{cost}) = \underbrace{\log_2\!\left(\frac{\ln(1/(1-p)) \cdot B_{\text{win}}}{59{,}073}\right)}_{+\,21.73\text{ bits (v6.2)}} - \underbrace{\log_2(\mu_{T1})}_{-\,9.31\text{ bits}} - \underbrace{\log_2(p_{\text{tail},T1})}_{+\,73.31\text{ bits}} \approx \mathbf{85.74\text{g}}$$
+$$\log_2(\text{cost}) = \underbrace{\log_2\!\left(\frac{\ln(1/(1-p)) \cdot B_{\text{win}}}{59{,}073}\right)}_{+\,21.76\text{ bits (v6.2)}} - \underbrace{\log_2(\mu_{T1})}_{-\,9.31\text{ bits}} - \underbrace{\log_2(p_{\text{tail},T1})}_{+\,73.31\text{ bits}} \approx \mathbf{85.76\text{g}}$$
 
 - **Double-Claw `v6.1` (`3fc6b96`):** `B_win = 507.310B g/SW` $\Rightarrow$ `86.038617g` (`valid` on Yukon `mooselumph/hashsmash-pareto/sha256`).
-- **Double-Claw `v6.2` (12 bit-identical Boolean & control levers on the same `190324_W12_E18Z` core):**
+- **Double-Claw `v6.2` (`ed6457e1`, 14 bit-identical Boolean & control levers `L1..L14` on `190324_W12_E18Z`):**
   - Exact `b22_0`-mutual-exclusion 2-stream `S2_FHI12_FIN` (`6` `S2_H` masks instead of `12`) + `(b11, b12, b13)` specialization + 7 algebraic CSE reductions (`S2P_t74z8`/`t85z9`, `rc12`/`rc13` reuse, `c14`/`c18m` scalar fold, `da17_18` fold, `s0m11/s1m11`),
   - Unconditional-load `drain_s2_limb_b{0..2}_w{0..3}` + 6 zero-arg `K_f = 1` streams + hoisted `f10_ok(kp - a2)` (`8x` fewer `stage3_check_y` calls),
   - Exact period-2047 1-XOR-gate primitive-trinomial `LFSR11` (`x^{11} + x^9 + 1`, `11g/tick`),
   - Split `RU4_S1A`/`S1B` (`142g`/`92g`) + branchless `K_f = 1` `ru4_s3_par{0,1}(u64)` + `1`-bit `u1` stop-return across all online helpers,
-  - Cuts `B_win` by **`-90.3B` gates/SW** (`507.31B -> 417.00B` before final cap tightening, `85.7558g -> ~85.74g`), leaving online total control (`1-hot CFG + strict 3g/bit WE-mux + K_f frame-mux`) at just `12.69B g/SW` (`3.0%` of `B_win`).
+  - Exact `8g` `b = 31` `f8_ok`/`f10_ok` & `kp - a2` cancellation (`L13`) + halving-OR `nz4/8/16/32/64` & `4g` masked-nibble extract (`L14`),
+  - Unrolled `run_twin_4planes` & `drain_4limbs_b31_twin` with full `31`-site strict `3g/bit` WE-mux (incl. `S15_IN` `6,400b` & `DR_*` `3,520b`) + `28`-callee `K_f` frame-mux: cuts `B_win` by **`-83.46B` gates/SW** (`507.310B -> 423.852B`, verified **`85.762929g`** `valid` on Yukon `mooselumph/hashsmash-pareto/sha256`, PR #3326).
 
-**Key takeaway:** Pure gate micro-optimization on the existing `190324` core has `~0.3g` left. Reaching **sub-$2^{80}$ (`< 80.0g`, `-5.75+` bits)** requires attacking the **`+73.31` passive tail** and/or collapsing the **`+12.42` net online overhead (`cost - yield`)** structurally.
+**Key takeaway:** Pure gate micro-optimization on the existing `190324` core has `~0.3g` left. Reaching **sub-$2^{80}$ (`< 80.0g`, `-5.76+` bits)** requires attacking the **`+73.31` passive tail** and/or collapsing the **`+12.45` net online overhead (`cost - yield`)** structurally.
 
 ---
 
 ## 2. Complete Catalog of Our Families & Verified Pure-Kernel Lean 4 Proofs
 
-All 20 proof files below are standalone pure-kernel Lean 4 (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms, every public theorem audited via `#print axioms`).
+All **29** proof files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha256/r40/proofs/`) are standalone pure-kernel Lean 4 (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms, every public theorem audited via `#print axioms`).
 
 ### Family 1 — `b = 31`, `s = 8`, `E18Z` Realized Baseline (`190324_W12_E18Z`)
 - **Tail:** `2^{-73.13}` point / `2^{-73.31}` Bonferroni CP99 (`hw(xE17) = 8`, both hidden Step-18 cliffs `E[18][17]=0` (`+5.40b`) and `E[18][25]=0` (`+0.52b`) unconditionally cleared for 100% of `w18`).
-- **Realized end-to-end score:** `86.0386g` (`v6.1`) $\to$ `~85.74g` (`v6.2`). High-`G` Wave-12 `E18Z` cores (`G ~ 1,000..3,000`) reach `~82.5g–84.0g` without changing the tail.
+- **Realized end-to-end score:** `86.0386g` (`v6.1`) $\to$ `85.7629g` (`v6.2`, `ed6457e1`). High-`G` Wave-12 `E18Z` cores (`G ~ 1,000..3,000`) reach `~82.5g–84.0g` without changing the tail.
 - **Lean 4 Proofs:**
   - [`proofs/Sha256R39B31V61Proofs.lean`](proofs/Sha256R39B31V61Proofs.lean) — 22 theorems: unmodified FIPS-180-4 39R spec, universal & concrete Step-18 hidden-highway laws (`E18[17]=0, E18[25]=0`), `v6.1` circuit identities, `popcount(surv19) <= 3`, `Suffix24` equivalence, and concrete 39R SFS collision witness `190324-SFS-W01`.
   - [`proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean`](proofs/Wild10_Lamb_P1D1_P1D8_Rot1K31.lean) — 12 theorems: Lamb's `P1-D1` (`W18(a3)` single-variable law), `P1-D8` (`cv4..7` independence of `e0..e7, W4..W11`), `G2_ASYM_CHAR_CORE`, and exact `rol1` bit-0 defect law.
@@ -72,7 +73,7 @@ All 20 proof files below are standalone pure-kernel Lean 4 (`0 sorry`, `0 bv_dec
   - [`../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean`](../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean) — 10 theorems (Part B proves the R39 `K_31-Z2BIT` 8-branch `free_dw12` law + `HW=4`/`NAF=5`/`81x`-dense/`Z_TWIN` witnesses).
 
 ### Family 6 — Outside `b = 31, s = 8`: `b = 29 +H29` & `b = 30` (`K_30-NAF6`)
-- **`b = 29 +H29` (`dA18 = -2^{29}`, `Z_29 = 0x01808000`, `dxE13[0]=1, E13[1..31]=EQ`):** Completely outside `b = 31, s = 8`; emitted by [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) + GPU spec [`specs/b29_S21_K29_NAF5_exact.spec`](specs/b29_S21_K29_NAF5_exact.spec).
+- **`b = 29 +H29` (`dA18 = -2^{29}`, `Z_29 = 0x01808000`, `dxE13[0]=1, E13[1..31]=EQ`):** Completely outside `b = 31, s = 8`; emitted by [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) (`h29_flip=True`, `dA16 = -Z_29 + 2^{29} = 0x1e7f8000`), alongside the unflipped sibling GPU spec [`specs/b29_S21_K29_NAF5_exact.spec`](specs/b29_S21_K29_NAF5_exact.spec) (`dA16 = +Z_29 = 0x01808000`).
 - **`b = 30` (`K_30-NAF6`):** Minimum `S1` wrap-around weight `6` (vs `5` on `b = 31`); GPU spec [`specs/b30_S21_UNCONSTR_NAF6.spec`](specs/b30_S21_UNCONSTR_NAF6.spec).
 - **Lean 4 Proofs:**
   - [`proofs/Wild16_S21_K30NAF6.lean`](proofs/Wild16_S21_K30NAF6.lean) — 13 theorems (`K_30-NAF6` weight-6 floor, `E6W5_S21` exact Step 19..21 closure for `negZ`/`posZ`, Step-18/19 sign audit).
@@ -84,7 +85,7 @@ Directly addressing what from our 40R work transfers down to 39R:
 - **What IS 40R-specific:** The double-`s1` Frobenius commutator cancellation `[s1, s0](s0(2^k)) = -(2 << k)` (`k ∈ {29, 30, 31}`) and the `W[21] <-> (W[26], g24)` bijection are native to the 40R `r40-003` 11-round quotient schedule.
 - **What DOES port to 39R:**
   1. **Exact carried-fiber lifting (`W[28]` `17 * 2^{24}` fiber & `free_dw12` 8-branch lift):** Allowing 1-carry/multi-branch fibers instead of strict zero-carry locks unlocks massive schedule density (`81x` on `Z2BIT`, and aligns directly with Lamb's `E15` carry-lift jumping `0x01053801`/`0x09194805` from `0/64 -> 62..64/64`).
-  2. **Double-Claw `v6.2` gate/control collapse (`-90.3B` g/SW -> `3.0%` control overhead):** Fully portable to any `b = 30` (`CORE_351`), `b = 31`, or `b = 29` core.
+  2. **Double-Claw `v6.2` gate/control collapse (`-83.46B` g/SW -> `85.7629g`):** Fully portable to any `b = 30` (`CORE_351`), `b = 31`, or `b = 29` core.
 - **Lean 4 Proofs (in [`../r40/proofs/`](../r40/proofs/)):**
   - [`../r40/proofs/Wild4_R40_K29_Z1819.lean`](../r40/proofs/Wild4_R40_K29_Z1819.lean) — 25 theorems (`[s1, s0]`, `W[28]` `17*2^{24}` fiber, gauge-5 lift, `Z1819` `Ch_23..25` collapse, 11R FIPS `S_29=0` witness).
   - [`../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean`](../r40/proofs/Sha256R40Z1619AndFreeW12Laws.lean) — 10 theorems (23-round 40R `Z17_19`/`Z16_19` FIPS collision witness + R39 `Z2BIT` `free_dw12`).
@@ -125,7 +126,7 @@ Because we do not have enough compute alone to sweep every high-density sub-$2^{
 ### Track 1 — Collapse Online Overhead (`+12.4b -> +6.5b..+8.5b`) So Abundant `S = 24..28` Cores Go Sub-$2^{80}$
 - **Why this is the highest-probability path:** In `S = 24..28`, `~376,000` masks exist and `E_shell` jumps to `2^{-2.1} .. 2^{-0.02}` (abundant real cores exist, especially with `Z0 + Z1 = 0xF1002000`, all 16 `-dS1(Y0)` `dE16` offsets, and unlocked `E15` carries).
 - **Concrete engineering levers:**
-  1. Stack **Double-Claw `v6.2`** (`417B -> ~412B g/SW`, `-0.28b` already verified bit-exact) with **multi-`W[17]` (`|S17*| = 32..128`) harvesting** (`-3` to `-5` bits of amortized front-end overhead per survivor!).
+  1. Stack **Double-Claw `v6.2`** (`423.85B g/SW`, `-0.276b` vs `v6.1` already verified bit-exact) with **multi-`W[17]` (`|S17*| = 32..128`) harvesting** (`-3` to `-5` bits of amortized front-end overhead per survivor!).
   2. Prototype **active Step-18 neutral-bit steering** exploiting `P1-D1` (`W18(a3) = C18 + s0(a3 + c3) - a3`) and `P1-D8` (`cv4..7` independence of `e0..e7, W4..W11`, already Lean-proved in `Wild10`) to shave `3–6` bits directly off `R18`'s `-15.0` passive filter.
   - Together, a `2^{-71..72}` tail in `S = 24..28` + `7–8b` overhead lands at **`78.0g–79.5g`** without needing a `1-in-69,000` unicorn core.
 
@@ -140,8 +141,8 @@ Targets whose tail starts at **`2^{-54.4}` to `2^{-62.8}`** (giving `15–25` bi
 - Combine Lamb's exact `Z1 = 0xF1002000` + 16 `-dS1(Y0)` `dE16` + `E15` carry-lift + `altA15_0c` Step-18 rules with our `0.95s`-median Wave-12 `QS` (`c q_s0`/`c q_s1` + `7` `w-elim` `q_deltas` + `--gauss --set congruence=1 --keep=8`) encoding to rapidly harvest high-`|S17*|` cores (`|S17*| >= 32..128`) for Track 1.
 
 ### Track 4 — Open Benchmarking & Shared Artifact Verification
-- Re-verify all 20 pure-kernel Lean 4 files directly with `lean <file>.lean` (zero Mathlib / zero external deps).
-- Regenerate compact H-Flip and `b = 29 +H29` Quotient-4BP CNFs in `< 2 s`:
+- Re-verify all **29** pure-kernel Lean 4 files (`24` in `sha256/r39_b31_k31_naf5/proofs/` + `5` in `sha256/r40/proofs/`) directly with `lean <file>.lean` (zero Mathlib / zero external deps).
+- Regenerate compact H-Flip and `b = 29 +H29` Quotient-4BP CNFs (~5s CPU):
   ```bash
   python3 -B sha256/r39_b31_k31_naf5/build_r39_hflip_and_b29_q4bp.py emit ./sub80_cnfs
   ```

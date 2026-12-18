@@ -1,4 +1,4 @@
-# b30_S21_UNCONSTR_NAF6.spec — Unconstrained b=30 K_30-NAF6 (A4..7/E4..7 free, A10=A11=0, zero-carry W12=0x00102800, S21-exact!)
+# b30_S21_UNCONSTR_NAF6.spec — Unconstrained b=30 K_30-NAF6 (A4..7/E4..7 free, A10=A11=0, zero-carry W12 XOR=0x00102800 / MDIF=0x00101800, S21-exact!)
 A  4: --------------------------------
 E  4: --------------------------------
 A  5: --------------------------------
