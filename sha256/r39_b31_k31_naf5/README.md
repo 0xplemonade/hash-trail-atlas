@@ -77,14 +77,14 @@ python3 -B sha256/r39_b31_k31_naf5/verify_r39_b31_atlas.py
 # 2. Emit ready-to-solve Quotient-4BP CNFs (high-density free_A1011 + modular-W12 + S>=16 + Goldilocks):
 python3 -B sha256/r39_b31_k31_naf5/build_r39_b31_naf5_q4bp.py emit ./b31_q4bp_out
 
-# 3a. Recommended flagship attack (free_A1011 + modular W[12] + modular r=14..16 back-carries, 0.000b tail loss):
-shaman --model --no-verify-model --threads=16 --share=10 \
+# 3a. Recommended flagship attack (free_A1011 + modular W[12] + modular r=14..16 back-carries, 0.000b tail loss; passes shaman model check with 0 not implied):
+shaman --model --threads=16 --share=10 \
   --gauss --set congruence=1 --carry-knife=5 \
   --diff-phase --set stabilizeonly=1 --set rephase=0 \
   ./b31_q4bp_out/naf5_freeA1011_modW12_modBack_pairA_q4bp.cnf | tee solver.out
 
 # 3b. S >= 16 carry-expanded E[17] variant (crosses Lamb's S > 14 threshold, +2.000b tail cost, still < 2^80):
-shaman --model --no-verify-model --threads=16 --share=10 \
+shaman --model --threads=16 --share=10 \
   --gauss --set congruence=1 --carry-knife=5 \
   --diff-phase --set stabilizeonly=1 --set rephase=0 \
   ./b31_q4bp_out/naf5_freeA1011_modW12_s16plus_pairA_q4bp.cnf | tee solver_s16.out
@@ -110,8 +110,8 @@ See **[`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md)** for our compl
 | Asset | Description |
 |---|---|
 | [`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md) | Full family catalog (`190324_W12_E18Z`, `K_31-NAF5+2`, `b=31` H-Flip, `K_31-CH18-V5` `2^{-62.77}`, `Z2BIT` `2^{-54.37}..2^{-60.37}`, `b=29 +H29`, `K_30-NAF6`, 40R `Z1819` portability), proven traps, and 4-track open plan |
-| [`proofs/`](proofs/) | **16 standalone pure-kernel Lean 4 proof modules** (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) covering all R=39 families, obstructions, and concrete 39R SFS witness |
-| [`../r40/proofs/`](../r40/proofs/) | **4 additional pure-kernel Lean 4 modules** (`Wild4_R40_K29_Z1819`, `Sha256R40Z1619AndFreeW12Laws`, `Wild5_ClassZ_S7_R40`, `Wild8_W16DichotomyAndBlock2Bijection`) |
+| [`proofs/`](proofs/) | **24 standalone pure-kernel Lean 4 proof modules** (`0 sorry`, `0 bv_decide`, `0 native_decide`, `0` custom axioms) covering all R=39 families, obstructions, and concrete 39R SFS witness |
+| [`../r40/proofs/`](../r40/proofs/) | **5 additional pure-kernel Lean 4 modules** (`Sha256R40QuotientAndObstructions`, `Wild4_R40_K29_Z1819`, `Sha256R40Z1619AndFreeW12Laws`, `Wild5_ClassZ_S7_R40`, `Wild8_W16DichotomyAndBlock2Bijection`) |
 | [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) | Standalone compact constant-folded + column-canceling Quotient-4BP+QS CNF emitter for `b=31` H-Flip (`4` targets, `~13.9k` vars, DRAT-verified w/ Wave-12 `QS`) and `b=29 +H29` (`~13.5k` vars) |
 | [`specs/`](specs/) | `6` GPU-DPLL / VRAM-beam `.spec` files (`b31` H-Flip `hwE15=1`/`01094801`/`01094841`/`010a4801`, `b29` `K29-NAF5`, `b30` `K30-NAF6`) |
 

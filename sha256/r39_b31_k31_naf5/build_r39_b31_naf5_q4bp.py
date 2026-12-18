@@ -421,7 +421,100 @@ class FastQuotient4BPCnf:
         self.q_lines.append(f"c q_const {name} {valL & M:08x} {valR & M:08x}")
         return name
 
+    def _q_lane_lit(self, code: int, copy: int) -> int:
+        # Constant codes: -1=(0,0), -2=(0,1)=n, -3=(1,0)=u, -4=(1,1)
+        if code < 0:
+            mode = -code - 1
+            bit = (mode & 1) if copy == 1 else ((mode >> 1) & 1)
+            return self.C1 if bit else self.C0
+        return code
+
+    def _emit_fn3_direct(self, fn: str, a: int, b: int, c_: int, out: int) -> None:
+        # Emit direct 1-step CNF clauses relating (a, b, c_, out) so shaman's local model verifier passes!
+        vals_in = (a, b, c_, out)
+        # Resolve any C0/C1 constants cleanly so no trivial/tautological clauses are emitted.
+        for mask in range(16):
+            ba, bb, bc, bo = (mask >> 0) & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1
+            if fn == "xor":
+                ok = ((ba ^ bb ^ bc) == bo)
+            elif fn == "ch":
+                ok = (((ba & bb) ^ ((1 - ba) & bc)) == bo)
+            elif fn == "maj":
+                ok = (((ba & bb) ^ (ba & bc) ^ (bb & bc)) == bo)
+            else:
+                raise ValueError(f"Unknown fn3 {fn}")
+            if ok:
+                continue
+            cl: List[int] = []
+            taut = False
+            for lit, bit in zip(vals_in, (ba, bb, bc, bo)):
+                cb = self._const_bit(lit)
+                if cb is not None:
+                    if cb != bit:
+                        taut = True
+                        break
+                else:
+                    cl.append(-lit if bit else lit)
+            if not taut:
+                # Deduplicate & skip tautological x v -x
+                uniq: List[int] = []
+                for x in cl:
+                    if -x in uniq:
+                        taut = True
+                        break
+                    if x not in uniq:
+                        uniq.append(x)
+                if not taut:
+                    self.cl.append(uniq)
+
+    def ensure_direct_q_fn3_clauses(self) -> None:
+        """Emit direct 1-step CNF clauses on q_word L/R lanes for every q_S0/q_S1/q_s0/q_s1/q_ch/q_maj directive."""
+        for ln in self.q_lines:
+            parts = ln.split()
+            if len(parts) < 4:
+                continue
+            cmd = parts[1]
+            if cmd in ("q_S0", "q_S1", "q_s0", "q_s1"):
+                oL, oR, _ = self.q_words[parts[2]]
+                iL, iR, _ = self.q_words[parts[3]]
+                for j in range(32):
+                    if cmd == "q_S0":
+                        taps = ((j + 2) & 31, (j + 13) & 31, (j + 22) & 31)
+                    elif cmd == "q_S1":
+                        taps = ((j + 6) & 31, (j + 11) & 31, (j + 25) & 31)
+                    elif cmd == "q_s0":
+                        taps = ((j + 7) & 31, (j + 18) & 31, j + 3 if j + 3 < 32 else -1)
+                    else:
+                        taps = ((j + 17) & 31, (j + 19) & 31, j + 10 if j + 10 < 32 else -1)
+                    for copy in (0, 1):
+                        o_lane = oR if copy else oL
+                        i_lane = iR if copy else iL
+                        # Always emit when copy==1 differs from copy==0, OR if any variable is a proxy!
+                        if copy == 1 and oR[j] == oL[j] and all(t < 0 or iR[t] == iL[t] for t in taps):
+                            continue
+                        la = self._q_lane_lit(i_lane[taps[0]], copy)
+                        lb = self._q_lane_lit(i_lane[taps[1]], copy)
+                        lc = self.C0 if taps[2] < 0 else self._q_lane_lit(i_lane[taps[2]], copy)
+                        lo = self._q_lane_lit(o_lane[j], copy)
+                        self._emit_fn3_direct("xor", la, lb, lc, lo)
+            elif cmd in ("q_ch", "q_maj"):
+                oL, oR, _ = self.q_words[parts[2]]
+                aL, aR, _ = self.q_words[parts[3]]
+                bL, bR, _ = self.q_words[parts[4]]
+                cL, cR, _ = self.q_words[parts[5]]
+                fn = "ch" if cmd == "q_ch" else "maj"
+                for j in range(32):
+                    for copy in (0, 1):
+                        if copy == 1 and oR[j] == oL[j] and aR[j] == aL[j] and bR[j] == bL[j] and cR[j] == cL[j]:
+                            continue
+                        la = self._q_lane_lit(aR[j] if copy else aL[j], copy)
+                        lb = self._q_lane_lit(bR[j] if copy else bL[j], copy)
+                        lc = self._q_lane_lit(cR[j] if copy else cL[j], copy)
+                        lo = self._q_lane_lit(oR[j] if copy else oL[j], copy)
+                        self._emit_fn3_direct(fn, la, lb, lc, lo)
+
     def write_q4bp(self, cnf_path: Path, varmap_path: Path, named_vecs: Dict[str, Sequence[int]], order: int = 39, state_steps: int = 22) -> None:
+        self.ensure_direct_q_fn3_clauses()
         with open(cnf_path, "w") as f:
             f.write(f"p cnf {self.nv} {len(self.cl)}\n")
             f.write("c quotient_model 1\n")
@@ -431,7 +524,7 @@ class FastQuotient4BPCnf:
             for ln in self.q_lines:
                 f.write(ln + "\n")
             for cl in self.cl:
-                f.write(" ".join(map(str, cl)) + " 0\n")
+                f.write((" ".join(map(str, cl)) + " 0\n") if cl else "0\n")
         varmap_path.write_text(json.dumps({k: list(v) for k, v in named_vecs.items()}, indent=2) + "\n")
 
 
