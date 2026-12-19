@@ -1016,7 +1016,7 @@ def build_w14_ch18v5_supershell(
         "E19_sL":  c.q_pos_words["E19_s"][0],
         "E19_sR":  c.q_pos_words["E19_s"][1],
     }
-    _ss_counts = {2: 60, 3: 1710, 4: 17220, 5: 95070, 6: 348120}
+    _ss_counts = {2: 60, 3: 1710, 4: 17220, 5: 95070, 6: 348120, 7: 951600, 8: 2103570}
     meta = {
         "target": name,
         "schedule": f"W14_CH18V5_SUPERSHELL_KYZ{k_yz_max}_ELIM6W",
@@ -1164,6 +1164,9 @@ def main():
             ("w14_CH18V5_SUPERSHELL_K3_95070_r2m12", 5, 12),
             ("w14_CH18V5_SUPERSHELL_K4_348120",      6, None),
             ("w14_CH18V5_SUPERSHELL_K4_348120_r2m12",6, 12),
+            ("w14_CH18V5_SUPERSHELL_K5_951600",      7, None),
+            ("w14_CH18V5_SUPERSHELL_K5_951600_r2m12",7, 12),
+            ("w14_CH18V5_SUPERSHELL_K6_2103570",     8, None),
         ]:
             cp, mp, nv, nc, nbr = build_w14_ch18v5_supershell(nm, args.out_dir, k_yz_max=kyz, r2m_cap=r2c, free_e18_sel=True)
             print(f"    {nm:40s}: {nv:6d} vars, {nc:6d} clauses, {nbr} bridges -> {cp}")
