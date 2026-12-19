@@ -11,7 +11,12 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent
-PROOF_DIRS = {"sha256/r39_b31_k31_naf5/proofs": 28, "sha256/r40/proofs": 5}
+PROOF_DIRS = {
+    "sha256/r39_b31_k31_naf5/proofs": 28,
+    "sha256/r40/proofs": 5,
+    "blake3/proofs": 1,
+    "sha3/proofs": 1,
+}
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 BLOCK = re.compile(r"/-|-/")
 
@@ -111,7 +116,51 @@ def check_messages(lines, expected):
         raise ValueError(f"Lean did not report all requested names: {remaining}")
 
 
-def verify_corpus(root, lean):
+DIAG_BAD = re.compile(r"(?:^|:\s*)(?:error|warning):|\bsorry\b", re.IGNORECASE)
+
+
+def check_plain_messages(lines, expected, stderr=""):
+    """Verify plain-text stdout/stderr (e.g. zksecurity/leap shim) in strict source order."""
+    if stderr and stderr.strip():
+        raise ValueError(f"unexpected stderr: {stderr.strip()}")
+    ordered = [expected[row] for row in sorted(expected)]
+    merged = []
+    pending = None
+    for raw in lines:
+        body = raw.strip()
+        if not body:
+            continue
+        if DIAG_BAD.search(body):
+            raise ValueError(body)
+        if pending is not None:
+            pending = f"{pending} {body}"
+            if "]" in body:
+                merged.append(pending)
+                pending = None
+        elif "depends on axioms: [" in body and "]" not in body:
+            pending = body
+        else:
+            merged.append(body)
+    if pending is not None:
+        raise ValueError(f"unterminated axiom list: {pending}")
+    idx = 0
+    for body in merged:
+        result = REPORT.fullmatch(body)
+        if not result:
+            raise ValueError(f"unexpected output line: {body}")
+        if idx >= len(ordered) or result[1] != ordered[idx]:
+            want = ordered[idx] if idx < len(ordered) else "<end>"
+            raise ValueError(f"unexpected axiom report (expected {want}): {body}")
+        if result[2] is not None:
+            deps = {a.strip() for a in result[2].split(",")}
+            if deps - ALLOWED:
+                raise ValueError(f"{result[1]} depends on disallowed axioms {deps - ALLOWED}")
+        idx += 1
+    if idx != len(ordered):
+        raise ValueError(f"Lean did not report all requested names: {ordered[idx:]}")
+
+
+def verify_corpus(root, lean, plain=False):
     files = []
     for folder, count in PROOF_DIRS.items():
         group = sorted((root / folder).glob("*.lean"))
@@ -123,17 +172,22 @@ def verify_corpus(root, lean):
         try:
             expected = inventory(path.read_text(encoding="utf-8"))
             if lean:
+                cmd = [lean, str(path)] if plain else [lean, "-j1", "--json", str(path)]
                 run = subprocess.run(
-                    [lean, "-j1", "--json", str(path)],
+                    cmd,
                     capture_output=True, text=True, cwd=root,
                 )
                 if run.returncode:
                     raise ValueError(f"Lean exited {run.returncode}\n{run.stdout}{run.stderr}")
-                check_messages(run.stdout.splitlines(), expected)
+                if plain:
+                    check_plain_messages(run.stdout.splitlines(), expected, run.stderr)
+                else:
+                    check_messages(run.stdout.splitlines(), expected)
         except (ValueError, KeyError) as err:
             raise ValueError(f"{path.name}: {err}") from err
         total += len(expected)
-    status = "Lean checked" if lean else "source inventory only, no proofs checked"
+    mode = "Lean plain checked" if plain else "Lean checked"
+    status = mode if lean else "source inventory only, no proofs checked"
     print(f"{len(files)} modules, {total} public theorems ({status})")
 
 
@@ -141,5 +195,6 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory-only", action="store_true", help="skip Lean and compare source names only")
+    parser.add_argument("--plain", action="store_true", help="invoke lean without -j1/--json and verify plain-text axiom reports (e.g. zksecurity/leap)")
     args = parser.parse_args()
-    verify_corpus(ROOT, None if args.inventory_only else os.environ.get("LEAN_BIN") or "lean")
+    verify_corpus(ROOT, None if args.inventory_only else os.environ.get("LEAN_BIN") or "lean", plain=args.plain)

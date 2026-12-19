@@ -10,7 +10,26 @@ permissions:
   contents: read
 
 jobs:
+  verify-lean-leap:
+    name: Fast pre-gate (zksecurity/leap)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zksecurity/leap matching lean-toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/zksecurity/leap/main/install.sh | sh
+          echo "$HOME/.leap/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.leap/front/bin" >> "$GITHUB_PATH"
+          "$HOME/.leap/bin/leap" --version
+          "$HOME/.leap/front/bin/lean" --version
+      - name: Test proof verification
+        run: python3 -m unittest -v test_verify_lean
+      - name: Check proofs and axiom reports with leap
+        run: LEAN_BIN="$HOME/.leap/front/bin/lean" python3 verify_lean.py --plain
+
   verify-lean:
+    name: Canonical check (stock Lean 4)
+    needs: verify-lean-leap
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

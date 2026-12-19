@@ -5,7 +5,7 @@ import re
 import tempfile
 import unittest
 
-from verify_lean import ROOT, inventory, check_messages, verify_corpus
+from verify_lean import ROOT, inventory, check_messages, check_plain_messages, verify_corpus
 
 SOURCE = """namespace Example
 theorem ok' (x : Nat) : x = x := rfl
@@ -96,3 +96,17 @@ class TestVerification(unittest.TestCase):
             with self.subTest(link=link):
                 source = (plan.parent / link).read_text(encoding="utf-8")
                 self.assertEqual(len(inventory(source)), int(count))
+
+    def test_plain_messages_strict_order_and_allowlist(self):
+        p1 = "'Example.ok'' does not depend on any axioms"
+        p2 = "'Example.extensionality' depends on axioms: [propext]"
+        check_plain_messages([p1, p2], REPORTS)
+        # Wrapped multi-line axiom list (when long theorem names exceed Lean's 80-col pretty-printer)
+        check_plain_messages([p1, "'Example.extensionality' depends on axioms: [propext,", "  Quot.sound]"], REPORTS)
+        for bad in [[], [p1], [p2, p1], [p1, p2, p2], [p1, "unrelated noise", p2], [p1, "'Example.extensionality' depends on axioms: [propext,"]]:
+            with self.assertRaises(ValueError):
+                check_plain_messages(bad, REPORTS)
+        with self.assertRaises(ValueError):
+            check_plain_messages([p1, p2.replace("propext", "propext, sorryAx")], REPORTS)
+        with self.assertRaises(ValueError):
+            check_plain_messages([p1, p2], REPORTS, stderr="warning: declaration uses 'sorry'")

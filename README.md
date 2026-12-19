@@ -1,6 +1,6 @@
 # hash-trail-atlas
 
-An open, independently verified atlas of **SHA-256** and **BLAKE3** differential message schedules, signed-difference characteristics, paired-lane specs, and concrete step-reduced collision witnesses discovered with **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)**.
+An open, independently verified atlas of **SHA-256**, **BLAKE3**, and **SHA-3 / Keccak** differential message schedules, signed-difference characteristics, paired-lane specs, pure-kernel Lean 4 proofs, and concrete step-reduced collision witnesses discovered with **[`0xplemonade/shaman`](https://github.com/0xplemonade/shaman)**.
 
 *(Kept in a dedicated companion repository so `0xplemonade/shaman` stays lean and focused on the solver/propagator toolkit. Includes our complete `R = 16..64` GPU schedule atlas and open-sourced 40-round SHA-256 `r40-003` schedules, Quotient-11R builder, `0.06 s` Rounds `20..39` SFS finisher, verified `6R..10R` partial witnesses, and pure-kernel Lean 4 proofs.)*
 
@@ -21,6 +21,8 @@ An open, independently verified atlas of **SHA-256** and **BLAKE3** differential
 | [`sha256/signed_characteristics/r39_gpu_anchored_hits/`](sha256/signed_characteristics/r39_gpu_anchored_hits/) | Local GPU (`GTX 1070 Ti`, `sm_61`) anchored & bridge 39-step SHA-256 differential search records | **24** records |
 | [`blake3/witnesses/`](blake3/witnesses/) | Concrete BLAKE3-R1 full 256-bit collision witness, BLAKE3-R2 128/136/140-bit partial collision witnesses, and SAT-discovered `(61 vs 63)` half-collision witness | **5** witnesses |
 | [`blake3/trails/`](blake3/trails/) | Optimal BLAKE3-R2 and BLAKE3-R3 `xdp+2` / `xdp+3` differential trails produced by `blake3_diff_opt` & `gen_blake3_diff_cnf.py` | **25** trails |
+| [`blake3/proofs/`](blake3/proofs/) | Pure-kernel Lean 4.35 proofs for BLAKE3 Quarter-Round `G` bijectivity, eraser preimage (`Δb = Δc = 0`), `b31` `p = 1` 2-QR dark fringe, `b30` `p = 1/2` modular erasure, and Rotation-8 MSB-alignment vortex (`Blake3G_VortexEraserProofs.lean`, `17` theorems) | **1** module |
+| [`sha3/proofs/`](sha3/proofs/) | Pure-kernel Lean 4.35 proofs for FIPS-202 `Keccak-f[1600]` `χ_5` bijectivity & `5 → 1` (`5/16`) healing census, `θ`-kernel ↔ $k_y = 0$ equatorial Bragg extinction, and `ρ`/`π` double-kernel screw-dislocation census (`0` 4-atom, `48` directed 6-atom = `512` minimal vortices; `KeccakCrystal_ChiBraggProofs.lean`, `19` theorems) | **1** module |
 
 ---
 
@@ -30,6 +32,8 @@ Every concrete schedule champion (`167/167`), SHA-256 R=40 `r40-003` schedule (`
 
 ```bash
 python3 verify_atlas.py
+python3 verify_lean.py                     # Canonical stock Lean 4.35.0 (-j1 --json) across all 35 modules / 911 theorems
+LEAN_BIN=~/.leap/front/bin/lean python3 verify_lean.py --plain   # Fast dual-kernel pre-gate with zksecurity/leap
 ```
 
 ---
@@ -58,7 +62,8 @@ I am a software engineer, not a mathematician — most of the differential searc
 
 **Community Contributors:**
 - **CyberAxe & Kestrel** (with **Axiom** on `OneLoad16@W16`): `sha256/r43/stern13/` (`R=43` `STERN13` universal LRAT atlas & 43-round witnesses), `sha256/r40/t5d_l9_s11/` (`T5D_L9_S11`, `A2_LZ9_TZ11`, `OneLoad16@W16`), `sha256/mwis_carry_sheet/` (exact-rational disjoint carry-sheet MWIS DP, `1/7` geometric `r40-003` tail law, `lead0=9` Standard-IV causal steering), and `sha256/r40/slide40_block2_cliff/` (`n <= 7` UNSAT LRAT vs. `n = 8` SAT phase cliff).
-- **Dariia Porechna (`@dariolina`)**: `sha256/r39_b31_k31_naf5/` (`R=39` `b = 31` `K_31-NAF5` `2^{-67.7127}` 12-carrier exact rational tail, `tot_xor = 25` 39-round `W[31]`/`W[32]`-closed zero-carry eigen-schedules, `Steps 8..17` `CORE_31-NAF5` concrete witnesses down to `hw = 108` & `unaf_cost = 7` w/ `21/21` `GF(2)` parities closed, Stage-1 concretizability & `Bridge(10 <-> 14)` bottleneck decomposition, `shaman` Quotient-4BP builder + signed-NAF LNS engine, and C++17 SFS collision finisher).
+- **Dariia Porechna (`@dariolina`, Yukon `ef0e26f8-c821-488c-9326-8eaf0b223028`)**: `sha256/r39_b31_k31_naf5/` (`R=39` `b = 31` `K_31-NAF5` `2^{-67.7127}` 12-carrier exact rational tail, `tot_xor = 25` 39-round `W[31]`/`W[32]`-closed zero-carry eigen-schedules, `Steps 8..17` `CORE_31-NAF5` concrete witnesses down to `hw = 108` & `unaf_cost = 7` w/ `21/21` `GF(2)` parities closed, Stage-1 concretizability & `Bridge(10 <-> 14)` bottleneck decomposition, `shaman` Quotient-4BP builder + signed-NAF LNS engine, `CH18-V5` `+6x` density & 2-bit `c18` guard catches, and C++17 SFS collision finisher).
+- **`@omergoldz` & Devon Jonte**: Foundational BLAKE3 differential trail benchmarks (`r3_gold_r2eq0_minr1` MSB dark-fringe routing) and cross-hash formalization inspiration (`blake3/`).
 
 ---
 
