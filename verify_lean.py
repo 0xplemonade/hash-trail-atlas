@@ -9,10 +9,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parent
 PROOF_DIRS = {
-    "sha256/r39_b31_k31_naf5/proofs": 49,
+    "sha256/r39_b31_k31_naf5/proofs": 52,
     "sha256/r40/proofs": 5,
     "blake3/proofs": 1,
     "sha3/proofs": 1,
@@ -168,21 +169,28 @@ def verify_corpus(root, lean, plain=False):
             raise ValueError(f"{folder}: expected {count} modules, found {len(group)}")
         files.extend(group)
     total = 0
-    for path in files:
+    mem_mb = os.environ.get("LEAN_MEM_MB", "5120")
+    for idx, path in enumerate(files, 1):
         try:
             expected = inventory(path.read_text(encoding="utf-8"))
             if lean:
-                cmd = [lean, str(path)] if plain else [lean, "-j1", "--json", str(path)]
+                t0 = time.monotonic()
+                rel = path.relative_to(root)
+                print(f"[{idx}/{len(files)}] {rel} ({len(expected)} thms) ... ", end="", flush=True)
+                cmd = [lean, str(path)] if plain else [lean, "-M", mem_mb, "-j1", "--json", str(path)]
                 run = subprocess.run(
                     cmd,
                     capture_output=True, text=True, cwd=root,
                 )
+                dt = time.monotonic() - t0
                 if run.returncode:
+                    print(f"FAIL ({dt:.1f}s, exit {run.returncode})", flush=True)
                     raise ValueError(f"Lean exited {run.returncode}\n{run.stdout}{run.stderr}")
                 if plain:
                     check_plain_messages(run.stdout.splitlines(), expected, run.stderr)
                 else:
                     check_messages(run.stdout.splitlines(), expected)
+                print(f"OK ({dt:.1f}s)", flush=True)
         except (ValueError, KeyError) as err:
             raise ValueError(f"{path.name}: {err}") from err
         total += len(expected)
