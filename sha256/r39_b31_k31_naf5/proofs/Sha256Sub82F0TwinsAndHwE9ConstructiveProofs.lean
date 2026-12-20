@@ -591,38 +591,280 @@ private theorem ch32_bit_eq (x y z : Nat) (i : Nat) (hi : i < 32) :
   rcases hX with hx | hx <;> rcases hY with hy | hy <;> rcases hZ with hz | hz <;>
   rcases hL with hl | hl <;> simp_all
 
+private theorem bitOf_eq_of_testBit_eq (x y i : Nat) (h : x.testBit i = y.testBit i) :
+    bitOf x i = bitOf y i := by
+  rw [testBit_eq_mod2, testBit_eq_mod2] at h
+  have hx : bitOf x i < 2 := Nat.mod_lt _ (by omega)
+  have hy : bitOf y i < 2 := Nat.mod_lt _ (by omega)
+  unfold bitOf at hx hy ⊢
+  by_cases h1 : (x / 2^i) % 2 = 1
+  · have ht : decide ((x / 2^i) % 2 = 1) = true := decide_eq_true h1
+    rw [ht] at h
+    have h2 : (y / 2^i) % 2 = 1 := of_decide_eq_true h.symm
+    omega
+  · have hf : decide ((x / 2^i) % 2 = 1) = false := decide_eq_false h1
+    rw [hf] at h
+    have h2 : (y / 2^i) % 2 ≠ 1 := of_decide_eq_false h.symm
+    omega
+
+private theorem ch32_mod_eq_of_mod_eq (e8 e7 z1 z2 m : Nat) (hm : m ≤ 32)
+    (hz : z1 % 2^m = z2 % 2^m) :
+    (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 z1)).toNat % 2^m =
+    (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 z2)).toNat % 2^m := by
+  have hpow_pos : 0 < 2^m := Nat.two_pow_pos m
+  apply Nat.eq_of_testBit_eq; intro i
+  by_cases hi : i < m
+  · have hi32 : i < 32 := by omega
+    rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow,
+        decide_eq_true hi, Bool.true_and, Bool.true_and]
+    have htb_z : z1.testBit i = z2.testBit i := by
+      have h := congrArg (fun n => n.testBit i) hz
+      rwa [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow,
+           decide_eq_true hi, Bool.true_and, Bool.true_and] at h
+    have hbz : bitOf z1 i = bitOf z2 i := bitOf_eq_of_testBit_eq z1 z2 i htb_z
+    have h1 := ch32_bit_eq e8 e7 z1 i hi32
+    have h2 := ch32_bit_eq e8 e7 z2 i hi32
+    rw [hbz] at h1
+    rw [testBit_eq_mod2, testBit_eq_mod2]
+    change decide (bitOf _ i = 1) = decide (bitOf _ i = 1)
+    rw [h1.trans h2.symm]
+  · rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow,
+        decide_eq_false hi, Bool.false_and, Bool.false_and]
+
+private theorem fibTrace_snoc (n i0 a4 a3 c6 e8 e7 fib a2 sIn sOut : Nat) (hsIn : sIn < 4) :
+    fibTrace (n + 1) i0 a4 a3 c6 e8 e7 fib a2 sIn sOut ↔
+    ∃ sMid, fibTrace n i0 a4 a3 c6 e8 e7 fib a2 sIn sMid ∧
+      sOut = nfaStepBit (bitOf a4 (i0 + n)) (bitOf a3 (i0 + n)) (bitOf c6 (i0 + n))
+               (bitOf e8 (i0 + n)) (bitOf e7 (i0 + n)) (bitOf fib (i0 + n)) sMid (bitOf a2 (i0 + n)) ∧
+      sOut < 4 := by
+  induction n generalizing i0 sIn with
+  | zero =>
+    simp only [fibTrace, Nat.add_zero]
+    constructor
+    · rintro ⟨hsm, rfl, hlt⟩; exact ⟨sIn, ⟨rfl, hsIn⟩, rfl, hlt⟩
+    · rintro ⟨sMid, ⟨rfl, _⟩, rfl, hsm⟩; exact ⟨hsm, rfl, hsm⟩
+  | succ n ihn =>
+    have heq_idx : i0 + 1 + n = i0 + (n + 1) := by omega
+    constructor
+    · rintro ⟨hsm, htail⟩
+      rw [ihn _ _ hsm] at htail
+      rcases htail with ⟨sMid, htr, hsout, hlt⟩
+      exact ⟨sMid, ⟨hsm, htr⟩, by rwa [heq_idx] at hsout, hlt⟩
+    · rintro ⟨sMid, ⟨hsm, htr⟩, hsout, hlt⟩
+      refine ⟨hsm, ?_⟩
+      rw [ihn _ _ hsm]
+      exact ⟨sMid, htr, by rwa [heq_idx], hlt⟩
+
+private theorem fibTrace_arith_step (m : Nat) (hm : m < 32)
+    (a4 a3 c6 e8 e7 fib a2 : Nat)
+    (hiff_m :
+      let e6m := (a2 + c6) % 2^m
+      let mjm := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m
+      let chm := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat % 2^m
+      let sMidE := ((a2 % 2^m + c6 % 2^m) / 2^m) * 2 + (if mjm < chm then 1 else 0)
+      fibTrace m 0 a4 a3 c6 e8 e7 fib a2 0 sMidE ↔ (mjm + 2^m - chm) % 2^m = fib % 2^m)
+    (huniq_m :
+      let e6m := (a2 + c6) % 2^m
+      let mjm := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m
+      let chm := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat % 2^m
+      let sMidE := ((a2 % 2^m + c6 % 2^m) / 2^m) * 2 + (if mjm < chm then 1 else 0)
+      ∀ sOut, fibTrace m 0 a4 a3 c6 e8 e7 fib a2 0 sOut → sOut = sMidE) :
+    let e6s := (a2 + c6) % 2^(m + 1)
+    let mjs := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^(m + 1)
+    let chs := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6s)).toNat % 2^(m + 1)
+    let sEnd := ((a2 % 2^(m + 1) + c6 % 2^(m + 1)) / 2^(m + 1)) * 2 + (if mjs < chs then 1 else 0)
+    (fibTrace (m + 1) 0 a4 a3 c6 e8 e7 fib a2 0 sEnd ↔ (mjs + 2^(m + 1) - chs) % 2^(m + 1) = fib % 2^(m + 1)) ∧
+    (∀ sOut, fibTrace (m + 1) 0 a4 a3 c6 e8 e7 fib a2 0 sOut → sOut = sEnd) := by
+  have hm_le : m ≤ 32 := Nat.le_of_lt hm
+  have hpow_pos : 0 < 2^m := Nat.two_pow_pos m
+  have hpow_r : 2^(m + 1) = 2^m * 2 := Nat.pow_succ 2 m
+  let cy := (a2 % 2^m + c6 % 2^m) / 2^m
+  let e6m := (a2 + c6) % 2^m
+  let mjm := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m
+  let chm := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat % 2^m
+  let bw := if mjm < chm then 1 else 0
+  let sMidE := cy * 2 + bw
+  have hacs := add_carry_step a2 c6 m
+  have hcy_lt : cy < 2 := hacs.2.2
+  have hbw_lt : bw < 2 := by dsimp only [bw]; split <;> omega
+  have hadd_bit : (a2 + c6) % 2^(m + 1) = e6m + 2^m * ((bitOf a2 m + bitOf c6 m + cy) % 2) ∧
+      (a2 % 2^(m + 1) + c6 % 2^(m + 1)) / 2^(m + 1) = (bitOf a2 m + bitOf c6 m + cy) / 2 :=
+    ⟨add_mod_split_eq a2 c6 m, hacs.2.1⟩
+  have he6_mod : ((a2 + c6) % 2^(m + 1)) % 2^m = e6m % 2^m := by
+    have hdvd : 2^m ∣ 2^(m + 1) := ⟨2, hpow_r⟩
+    rw [Nat.mod_mod_of_dvd _ hdvd, Nat.mod_mod]
+  have hch_lo : (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat % 2^m = chm :=
+    (ch32_mod_eq_of_mod_eq e8 e7 ((a2 + c6) % 2^(m + 1)) e6m m hm_le he6_mod).trans rfl
+  have hch_bit : bitOf (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat m =
+      (if bitOf e8 m == 1 then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2) := by
+    rw [ch32_bit_eq _ _ _ m hm]
+    have he6m_bit : bitOf ((a2 + c6) % 2^(m + 1)) m = (bitOf a2 m + bitOf c6 m + cy) % 2 := by
+      rw [hadd_bit.1]; unfold bitOf
+      have hlt_e6 : e6m < 2^m := Nat.mod_lt _ hpow_pos
+      rw [Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hlt_e6, Nat.zero_add]; omega
+    rw [he6m_bit]
+  have hmj_bit : bitOf (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat m =
+      (bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2 := maj32_bit_eq a4 a3 a2 m hm
+  let mj_bit := (bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2
+  let ch_bit := if bitOf e8 m == 1 then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2
+  have hmj_succ := mod_split_pow (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat m
+  have hch_succ := mod_split_pow (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat m
+  rw [hmj_bit] at hmj_succ; rw [hch_lo, hch_bit] at hch_succ
+  have hmj_lt : mjm < 2^m := Nat.mod_lt _ hpow_pos
+  have hch_lt : chm < 2^m := Nat.mod_lt _ hpow_pos
+  have hmj_b_lt : mj_bit < 2 := by
+    have := Nat.mod_lt (a4 / 2^m) (by omega : 0 < 2)
+    have := Nat.mod_lt (a3 / 2^m) (by omega : 0 < 2)
+    have := Nat.mod_lt (a2 / 2^m) (by omega : 0 < 2)
+    dsimp only [mj_bit]; unfold bitOf; omega
+  have hch_b_lt : ch_bit < 2 := by
+    have := Nat.mod_lt (e7 / 2^m) (by omega : 0 < 2)
+    have := Nat.mod_lt (bitOf a2 m + bitOf c6 m + cy) (by omega : 0 < 2)
+    dsimp only [ch_bit]; split <;> (unfold bitOf; omega)
+  have hsEnd_eq : ((a2 % 2^(m + 1) + c6 % 2^(m + 1)) / 2^(m + 1)) * 2 +
+      (if (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^(m + 1) <
+          (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat % 2^(m + 1)
+       then 1 else 0) =
+      ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) := by
+    rw [hadd_bit.2, hmj_succ, hch_succ]
+    congr 1
+    have hlt_eq : (mjm + 2^m * mj_bit < chm + 2^m * ch_bit) ↔ (mj_bit < ch_bit + bw) := by
+      have hb0 : mj_bit = 0 ∨ mj_bit = 1 := by omega
+      have hc0 : ch_bit = 0 ∨ ch_bit = 1 := by omega
+      by_cases hbw : mjm < chm
+      · have hbw1 : bw = 1 := by simp only [bw, hbw, ↓reduceIte]
+        rw [hbw1]
+        rcases hb0 with hb0 | hb0 <;> rcases hc0 with hc0 | hc0 <;>
+          simp only [hb0, hc0, Nat.mul_zero, Nat.mul_one, Nat.add_zero] <;> omega
+      · have hbw0 : bw = 0 := by simp only [bw, hbw, ↓reduceIte]
+        rw [hbw0]
+        rcases hb0 with hb0 | hb0 <;> rcases hc0 with hc0 | hc0 <;>
+          simp only [hb0, hc0, Nat.mul_zero, Nat.mul_one, Nat.add_zero] <;> omega
+    have hgoal_eq : (if (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m +
+        2^m * ((bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2) <
+        chm + 2^m * (if (bitOf e8 m == 1) = true then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2)
+        then 1 else 0) = (if mj_bit < ch_bit + bw then 1 else 0) := by
+      change (if mjm + 2^m * mj_bit < chm + 2^m * ch_bit then 1 else 0) = _
+      simp only [hlt_eq]
+    exact hgoal_eq
+  have hcyo_lt : (bitOf a2 m + bitOf c6 m + cy) / 2 < 2 := by
+    have := Nat.mod_lt (a2 / 2^m) (by omega : 0 < 2)
+    have := Nat.mod_lt (c6 / 2^m) (by omega : 0 < 2)
+    unfold bitOf; omega
+  have hstep_iff : ∀ sOut,
+      (sOut = nfaStepBit (bitOf a4 m) (bitOf a3 m) (bitOf c6 m) (bitOf e8 m) (bitOf e7 m) (bitOf fib m) sMidE (bitOf a2 m) ∧
+       sOut < 4) ↔
+      (sOut = ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) ∧
+       (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m) := by
+    intro sOut
+    have hstep_eq : nfaStepBit (bitOf a4 m) (bitOf a3 m) (bitOf c6 m) (bitOf e8 m) (bitOf e7 m) (bitOf fib m) sMidE (bitOf a2 m) =
+        if ((mj_bit + 2 - ch_bit - bw) % 2 == bitOf fib m) then
+          ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0)
+        else 4 := by
+      unfold nfaStepBit
+      have hcy_div : sMidE / 2 = cy := by dsimp only [sMidE]; omega
+      have hbw_mod : sMidE % 2 = bw := by dsimp only [sMidE]; omega
+      rw [hcy_div, hbw_mod]
+    rw [hstep_eq]
+    by_cases hdiff : ((mj_bit + 2 - ch_bit - bw) % 2 == bitOf fib m) = true
+    · simp only [hdiff, ↓reduceIte]
+      have hdeq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := eq_of_beq hdiff
+      have hlt4 : ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) < 4 := by
+        split <;> omega
+      exact ⟨fun ⟨h1, _⟩ => ⟨h1, hdeq⟩, fun ⟨h1, _⟩ => ⟨h1, h1 ▸ hlt4⟩⟩
+    · have hf : ((mj_bit + 2 - ch_bit - bw) % 2 == bitOf fib m) = false := Bool.eq_false_iff.mpr hdiff
+      simp only [hf, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨fun ⟨h1, hlt⟩ => by omega, fun ⟨_, hd⟩ => absurd (beq_iff_eq.mpr hd) hdiff⟩
+  have hbw_eq : (mjm + 2^m - chm) / 2^m = 1 - bw := by
+    dsimp only [bw]
+    by_cases hlt : mjm < chm
+    · simp only [hlt, ↓reduceIte]; exact Nat.div_eq_of_lt (by omega)
+    · simp only [hlt, ↓reduceIte]
+      have heq : mjm + 2^m - chm = (mjm - chm) + 2^m * 1 := by omega
+      rw [heq, Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  have hlo_lt : (mjm + 2^m - chm) % 2^m < 2^m := Nat.mod_lt _ hpow_pos
+  have hsum_lo : mjm + 2^m - chm = (mjm + 2^m - chm) % 2^m + 2^m * (1 - bw) := by
+    have := (Nat.div_add_mod (mjm + 2^m - chm) (2^m)).symm
+    rw [hbw_eq] at this; omega
+  have htot : (mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit) =
+      (mjm + 2^m - chm) % 2^m + 2^m * (mj_bit + 2 - ch_bit - bw) := by
+    have hstep_sub : (mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit) =
+        (mjm + 2^m - chm) + 2^m * (mj_bit + 1 - ch_bit) := by
+      have h1 : chm ≤ mjm + 2^m := by omega
+      have h2 : ch_bit ≤ mj_bit + 1 := by omega
+      have hp2 : 2^(m + 1) = 2^m + 2^m := by rw [Nat.pow_succ, Nat.mul_two]
+      have hm1 : 2^m * (mj_bit + 1 - ch_bit) + 2^m * ch_bit = 2^m * mj_bit + 2^m := by
+        rw [← Nat.mul_add, Nat.sub_add_cancel h2, Nat.mul_add, Nat.mul_one]
+      omega
+    have hcombine : 2^m * (1 - bw) + 2^m * (mj_bit + 1 - ch_bit) =
+        2^m * (mj_bit + 2 - ch_bit - bw) := by
+      rw [← Nat.mul_add]; congr 1; omega
+    rw [hstep_sub]
+    have hleft := congrArg (· + 2^m * (mj_bit + 1 - ch_bit)) hsum_lo
+    rw [hleft, Nat.add_assoc, hcombine]
+  have hd_dm := (Nat.div_add_mod (mj_bit + 2 - ch_bit - bw) 2).symm
+  have hd_lt : (mj_bit + 2 - ch_bit - bw) % 2 < 2 := Nat.mod_lt _ (by omega)
+  have hf_lt : fib % 2^m < 2^m := Nat.mod_lt _ hpow_pos
+  have hfb_lt : bitOf fib m < 2 := Nat.mod_lt _ (by omega)
+  have hrw_lo : (mjm + 2^m - chm) % 2^m + 2^m * (mj_bit + 2 - ch_bit - bw) =
+      ((mjm + 2^m - chm) % 2^m + 2^m * ((mj_bit + 2 - ch_bit - bw) % 2)) +
+      2^m * 2 * ((mj_bit + 2 - ch_bit - bw) / 2) := by
+    have ha := congrArg (2^m * ·) hd_dm
+    rw [ha, Nat.mul_add, ← Nat.mul_assoc]; omega
+  have hlt_lhs : (mjm + 2^m - chm) % 2^m + 2^m * ((mj_bit + 2 - ch_bit - bw) % 2) < 2^m * 2 := by
+    have : 2^m * ((mj_bit + 2 - ch_bit - bw) % 2) ≤ 2^m * 1 := Nat.mul_le_mul_left _ (by omega)
+    rw [Nat.mul_one] at this; omega
+  have hlt_rhs : fib % 2^m + 2^m * bitOf fib m < 2^m * 2 := by
+    have : 2^m * bitOf fib m ≤ 2^m * 1 := Nat.mul_le_mul_left _ (by omega)
+    rw [Nat.mul_one] at this; omega
+  dsimp only
+  constructor
+  · rw [hsEnd_eq]
+    constructor
+    · intro htr
+      rw [fibTrace_snoc m 0 a4 a3 c6 e8 e7 fib a2 0 _ (by omega)] at htr
+      rcases htr with ⟨sMid, htr_m, hsout_eq, hsout_lt⟩
+      have hsm : sMid = sMidE := huniq_m sMid htr_m
+      subst hsm
+      rw [Nat.zero_add] at hsout_eq
+      have hmod_m : (mjm + 2^m - chm) % 2^m = fib % 2^m := hiff_m.1 htr_m
+      have hd_eq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := ((hstep_iff _).1 ⟨hsout_eq, hsout_lt⟩).2
+      rw [hmj_succ, hch_succ, mod_split_pow fib m]
+      change ((mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit)) % 2^(m + 1) = _
+      rw [htot, hrw_lo, hpow_r, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_lhs, hmod_m, hd_eq]
+    · intro hmod_succ
+      rw [hmj_succ, hch_succ, mod_split_pow fib m] at hmod_succ
+      change ((mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit)) % 2^(m + 1) = _ at hmod_succ
+      rw [htot, hrw_lo, hpow_r, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_lhs] at hmod_succ
+      have hlo_eq : (mjm + 2^m - chm) % 2^m = fib % 2^m := by
+        have := congrArg (fun z => z % 2^m) hmod_succ
+        rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlo_lt,
+            Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hf_lt] at this
+        exact this
+      have hd_eq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := by
+        have := congrArg (fun z => z / 2^m) hmod_succ
+        rw [Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hlo_lt, Nat.zero_add,
+            Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hf_lt, Nat.zero_add] at this
+        exact this
+      rw [fibTrace_snoc m 0 a4 a3 c6 e8 e7 fib a2 0 _ (by omega)]
+      refine ⟨sMidE, hiff_m.2 hlo_eq, ?_⟩
+      rw [Nat.zero_add]
+      exact (hstep_iff _).2 ⟨rfl, hd_eq⟩
+  · intro sOut htr
+    rw [hsEnd_eq]
+    rw [fibTrace_snoc m 0 a4 a3 c6 e8 e7 fib a2 0 _ (by omega)] at htr
+    rcases htr with ⟨sMid, htr_m, hsout_eq, hsout_lt⟩
+    have hsm : sMid = sMidE := huniq_m sMid htr_m
+    subst hsm
+    rw [Nat.zero_add] at hsout_eq
+    exact ((hstep_iff sOut).1 ⟨hsout_eq, hsout_lt⟩).1
+
 private theorem fibTrace_arith (nb : Nat) (hnb : nb ≤ 32) (a4 a3 c6 e8 e7 fib a2 : Nat) :
     (∃ sOut, sOut < 4 ∧ fibTrace nb 0 a4 a3 c6 e8 e7 fib a2 0 sOut) ↔
     let e6 := (a2 + c6) % 2^nb
     let mj := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^nb
     let ch := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6)).toNat % 2^nb
     (mj + 2^nb - ch) % 2^nb = fib % 2^nb := by
-  have hsnoc : ∀ n i0 sIn sOut, sIn < 4 →
-      (fibTrace (n + 1) i0 a4 a3 c6 e8 e7 fib a2 sIn sOut ↔
-      ∃ sMid, fibTrace n i0 a4 a3 c6 e8 e7 fib a2 sIn sMid ∧
-        sOut = nfaStepBit (bitOf a4 (i0 + n)) (bitOf a3 (i0 + n)) (bitOf c6 (i0 + n))
-                 (bitOf e8 (i0 + n)) (bitOf e7 (i0 + n)) (bitOf fib (i0 + n)) sMid (bitOf a2 (i0 + n)) ∧
-        sOut < 4) := by
-    intro n
-    induction n with
-    | zero =>
-      intro i0 sIn sOut hsIn
-      simp only [fibTrace, Nat.add_zero]
-      constructor
-      · rintro ⟨hsm, rfl, hlt⟩; exact ⟨sIn, ⟨rfl, hsIn⟩, rfl, hlt⟩
-      · rintro ⟨sMid, ⟨rfl, _⟩, rfl, hsm⟩; exact ⟨hsm, rfl, hsm⟩
-    | succ n ihn =>
-      intro i0 sIn sOut _
-      have heq_idx : i0 + 1 + n = i0 + (n + 1) := by omega
-      constructor
-      · rintro ⟨hsm, htail⟩
-        rw [ihn _ _ _ hsm] at htail
-        rcases htail with ⟨sMid, htr, hsout, hlt⟩
-        exact ⟨sMid, ⟨hsm, htr⟩, by simpa [heq_idx] using hsout, hlt⟩
-      · rintro ⟨sMid, ⟨hsm, htr⟩, hsout, hlt⟩
-        refine ⟨hsm, ?_⟩
-        rw [ihn _ _ _ hsm]
-        exact ⟨sMid, htr, by simpa [heq_idx] using hsout, hlt⟩
   have hboth : ∀ m (hm : m ≤ 32),
       let e6m := (a2 + c6) % 2^m
       let mjm := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m
@@ -641,210 +883,8 @@ private theorem fibTrace_arith (nb : Nat) (hnb : nb ≤ 32) (a4 a3 c6 e8 e7 fib 
       · intro sOut h; exact h.1.symm
     | succ m ihm =>
       intro hm
-      have hm_le : m ≤ 32 := by omega
-      have hm_lt : m < 32 := by omega
-      rcases ihm hm_le with ⟨hiff_m, huniq_m⟩
-      have hpow : 2^(m + 1) = 2 * 2^m := by rw [Nat.pow_succ, Nat.mul_comm]
-      have hpow_pos : 0 < 2^m := Nat.two_pow_pos m
-      let cy := (a2 % 2^m + c6 % 2^m) / 2^m
-      let e6m := (a2 + c6) % 2^m
-      let mjm := (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m
-      let chm := (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat % 2^m
-      let bw := if mjm < chm then 1 else 0
-      let sMidE := cy * 2 + bw
-      have hacs := add_carry_step a2 c6 m
-      have hcy_lt : cy < 2 := hacs.2.2
-      have hbw_lt : bw < 2 := by dsimp only [bw]; split <;> omega
-      have hadd_bit : (a2 + c6) % 2^(m + 1) = e6m + 2^m * ((bitOf a2 m + bitOf c6 m + cy) % 2) ∧
-          (a2 % 2^(m + 1) + c6 % 2^(m + 1)) / 2^(m + 1) = (bitOf a2 m + bitOf c6 m + cy) / 2 :=
-        ⟨add_mod_split_eq a2 c6 m, hacs.2.1⟩
-      have hch_lo : (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat % 2^m = chm := by
-        apply Nat.eq_of_testBit_eq; intro i
-        by_cases hi : i < m
-        · have hi32 : i < 32 := by omega
-          simp only [Nat.testBit_mod_two_pow, hi, decide_true, Bool.true_and]
-          have h1 := ch32_bit_eq e8 e7 ((a2 + c6) % 2^(m + 1)) i hi32
-          have h2 := ch32_bit_eq e8 e7 e6m i hi32
-          have he6bit : bitOf ((a2 + c6) % 2^(m + 1)) i = bitOf e6m i := by
-            have hlt1 : i < m + 1 := by omega
-            have htb1 : ((a2 + c6) % 2^(m + 1)).testBit i = (a2 + c6).testBit i := by
-              simp [Nat.testBit_mod_two_pow, hlt1]
-            have htb2 : e6m.testBit i = (a2 + c6).testBit i := by
-              simp [e6m, Nat.testBit_mod_two_pow, hi]
-            have htb := htb1.trans htb2.symm
-            rw [testBit_eq_mod2, testBit_eq_mod2] at htb
-            unfold bitOf
-            have ha_lt : ((a2 + c6) % 2^(m + 1) / 2^i) % 2 < 2 := Nat.mod_lt _ (by omega)
-            have hb_lt : (e6m / 2^i) % 2 < 2 := Nat.mod_lt _ (by omega)
-            simp_all; omega
-          rw [he6bit] at h1
-          have hbit_eq : bitOf (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat i =
-                         bitOf (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat i := h1.trans h2.symm
-          have htbm : chm.testBit i = (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 e6m)).toNat.testBit i := by
-            simp [chm, Nat.testBit_mod_two_pow, hi]
-          rw [htbm, testBit_eq_mod2, testBit_eq_mod2]
-          change decide (bitOf _ i = 1) = decide (bitOf _ i = 1)
-          rw [hbit_eq]
-        · simp only [Nat.testBit_mod_two_pow, hi, decide_false, Bool.false_and]
-          exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (Nat.mod_lt _ hpow_pos) (Nat.pow_le_pow_right (by omega) (by omega)))).symm
-      have hch_bit : bitOf (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat m =
-          (if bitOf e8 m == 1 then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2) := by
-        rw [ch32_bit_eq _ _ _ m hm_lt]
-        have he6m_bit : bitOf ((a2 + c6) % 2^(m + 1)) m = (bitOf a2 m + bitOf c6 m + cy) % 2 := by
-          rw [hadd_bit.1]; unfold bitOf
-          have hlt_e6 : e6m < 2^m := Nat.mod_lt _ hpow_pos
-          rw [Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hlt_e6, Nat.zero_add]; omega
-        rw [he6m_bit]
-      have hmj_bit : bitOf (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat m =
-          (bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2 := maj32_bit_eq a4 a3 a2 m hm_lt
-      let mj_bit := (bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2
-      let ch_bit := if bitOf e8 m == 1 then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2
-      have hmj_succ := mod_split_pow (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat m
-      have hch_succ := mod_split_pow (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat m
-      rw [hmj_bit] at hmj_succ; rw [hch_lo, hch_bit] at hch_succ
-      have hmj_lt : mjm < 2^m := Nat.mod_lt _ hpow_pos
-      have hch_lt : chm < 2^m := Nat.mod_lt _ hpow_pos
-      have hmj_b_lt : mj_bit < 2 := by
-        have := Nat.mod_lt (a4 / 2^m) (by omega : 0 < 2)
-        have := Nat.mod_lt (a3 / 2^m) (by omega : 0 < 2)
-        have := Nat.mod_lt (a2 / 2^m) (by omega : 0 < 2)
-        dsimp only [mj_bit]; unfold bitOf; omega
-      have hch_b_lt : ch_bit < 2 := by
-        have := Nat.mod_lt (e7 / 2^m) (by omega : 0 < 2)
-        have := Nat.mod_lt (bitOf a2 m + bitOf c6 m + cy) (by omega : 0 < 2)
-        dsimp only [ch_bit]; split <;> (unfold bitOf; omega)
-      have hsEnd_eq : ((a2 % 2^(m + 1) + c6 % 2^(m + 1)) / 2^(m + 1)) * 2 +
-          (if (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^(m + 1) <
-              (ch32 (BitVec.ofNat 32 e8) (BitVec.ofNat 32 e7) (BitVec.ofNat 32 ((a2 + c6) % 2^(m + 1)))).toNat % 2^(m + 1)
-           then 1 else 0) =
-          ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) := by
-        rw [hadd_bit.2, hmj_succ, hch_succ]
-        congr 1
-        have hlt_eq : (mjm + 2^m * mj_bit < chm + 2^m * ch_bit) ↔ (mj_bit < ch_bit + bw) := by
-          have hb0 : mj_bit = 0 ∨ mj_bit = 1 := by omega
-          have hc0 : ch_bit = 0 ∨ ch_bit = 1 := by omega
-          by_cases hbw : mjm < chm
-          · have hbw1 : bw = 1 := by dsimp [bw]; simp [hbw]
-            rw [hbw1]
-            rcases hb0 with hb0 | hb0 <;> rcases hc0 with hc0 | hc0 <;>
-              simp only [hb0, hc0, Nat.mul_zero, Nat.mul_one, Nat.add_zero] <;> omega
-          · have hbw0 : bw = 0 := by dsimp [bw]; simp [hbw]
-            rw [hbw0]
-            rcases hb0 with hb0 | hb0 <;> rcases hc0 with hc0 | hc0 <;>
-              simp only [hb0, hc0, Nat.mul_zero, Nat.mul_one, Nat.add_zero] <;> omega
-        have h1 : (maj32 (BitVec.ofNat 32 a4) (BitVec.ofNat 32 a3) (BitVec.ofNat 32 a2)).toNat % 2^m +
-            2^m * ((bitOf a4 m + bitOf a3 m + bitOf a2 m) / 2) = mjm + 2^m * mj_bit := rfl
-        have h2 : chm + 2^m * (if (bitOf e8 m == 1) = true then bitOf e7 m else (bitOf a2 m + bitOf c6 m + cy) % 2) =
-            chm + 2^m * ch_bit := rfl
-        rw [h1, h2]; simp only [hlt_eq]
-      have hcyo_lt : (bitOf a2 m + bitOf c6 m + cy) / 2 < 2 := by
-        have := Nat.mod_lt (a2 / 2^m) (by omega : 0 < 2)
-        have := Nat.mod_lt (c6 / 2^m) (by omega : 0 < 2)
-        unfold bitOf; omega
-      have hstep_iff : ∀ sOut,
-          (sOut = nfaStepBit (bitOf a4 m) (bitOf a3 m) (bitOf c6 m) (bitOf e8 m) (bitOf e7 m) (bitOf fib m) sMidE (bitOf a2 m) ∧
-           sOut < 4) ↔
-          (sOut = ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) ∧
-           (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m) := by
-        intro sOut
-        have hstep_eq : nfaStepBit (bitOf a4 m) (bitOf a3 m) (bitOf c6 m) (bitOf e8 m) (bitOf e7 m) (bitOf fib m) sMidE (bitOf a2 m) =
-            if ((mj_bit + 2 - ch_bit - bw) % 2 == bitOf fib m) then
-              ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0)
-            else 4 := by
-          unfold nfaStepBit
-          have hcy_div : sMidE / 2 = cy := by dsimp only [sMidE]; omega
-          have hbw_mod : sMidE % 2 = bw := by dsimp only [sMidE]; omega
-          rw [hcy_div, hbw_mod]
-        rw [hstep_eq]
-        split
-        · rename_i hdiff
-          have hdeq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := by simpa using hdiff
-          have hlt4 : ((bitOf a2 m + bitOf c6 m + cy) / 2) * 2 + (if mj_bit < ch_bit + bw then 1 else 0) < 4 := by
-            split <;> omega
-          exact ⟨fun ⟨h1, _⟩ => ⟨h1, hdeq⟩, fun ⟨h1, _⟩ => ⟨h1, h1 ▸ hlt4⟩⟩
-        · rename_i hdiff
-          exact ⟨fun ⟨h1, hlt⟩ => by omega, fun ⟨_, hd⟩ => absurd (by simp [hd]) hdiff⟩
-      have hbw_eq : (mjm + 2^m - chm) / 2^m = 1 - bw := by
-        dsimp only [bw]; split <;> rename_i hlt
-        · exact Nat.div_eq_of_lt (by omega)
-        · have heq : mjm + 2^m - chm = (mjm - chm) + 2^m * 1 := by omega
-          rw [heq, Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-      have hlo_lt : (mjm + 2^m - chm) % 2^m < 2^m := Nat.mod_lt _ hpow_pos
-      have hsum_lo : mjm + 2^m - chm = (mjm + 2^m - chm) % 2^m + 2^m * (1 - bw) := by
-        have := (Nat.div_add_mod (mjm + 2^m - chm) (2^m)).symm
-        rw [hbw_eq] at this; omega
-      have htot : (mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit) =
-          (mjm + 2^m - chm) % 2^m + 2^m * (mj_bit + 2 - ch_bit - bw) := by
-        have hstep_sub : (mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit) =
-            (mjm + 2^m - chm) + 2^m * (mj_bit + 1 - ch_bit) := by
-          have h1 : chm ≤ mjm + 2^m := by omega
-          have h2 : ch_bit ≤ mj_bit + 1 := by omega
-          have hp2 : 2^(m + 1) = 2^m + 2^m := by rw [Nat.pow_succ, Nat.mul_two]
-          have hm1 : 2^m * (mj_bit + 1 - ch_bit) + 2^m * ch_bit = 2^m * mj_bit + 2^m := by
-            rw [← Nat.mul_add, Nat.sub_add_cancel h2, Nat.mul_add, Nat.mul_one]
-          omega
-        have hcombine : 2^m * (1 - bw) + 2^m * (mj_bit + 1 - ch_bit) =
-            2^m * (mj_bit + 2 - ch_bit - bw) := by
-          rw [← Nat.mul_add]; congr 1; omega
-        rw [hstep_sub]
-        have hleft := congrArg (· + 2^m * (mj_bit + 1 - ch_bit)) hsum_lo
-        rw [hleft, Nat.add_assoc, hcombine]
-      have hd_dm := (Nat.div_add_mod (mj_bit + 2 - ch_bit - bw) 2).symm
-      have hd_lt : (mj_bit + 2 - ch_bit - bw) % 2 < 2 := Nat.mod_lt _ (by omega)
-      have hf_lt : fib % 2^m < 2^m := Nat.mod_lt _ hpow_pos
-      have hfb_lt : bitOf fib m < 2 := Nat.mod_lt _ (by omega)
-      have hrw_lo : (mjm + 2^m - chm) % 2^m + 2^m * (mj_bit + 2 - ch_bit - bw) =
-          ((mjm + 2^m - chm) % 2^m + 2^m * ((mj_bit + 2 - ch_bit - bw) % 2)) +
-          2^m * 2 * ((mj_bit + 2 - ch_bit - bw) / 2) := by
-        have ha := congrArg (2^m * ·) hd_dm
-        rw [ha, Nat.mul_add, ← Nat.mul_assoc]; omega
-      have hlt_lhs : (mjm + 2^m - chm) % 2^m + 2^m * ((mj_bit + 2 - ch_bit - bw) % 2) < 2^m * 2 := by
-        have : 2^m * ((mj_bit + 2 - ch_bit - bw) % 2) ≤ 2^m * 1 := Nat.mul_le_mul_left _ (by omega)
-        rw [Nat.mul_one] at this; omega
-      have hlt_rhs : fib % 2^m + 2^m * bitOf fib m < 2^m * 2 := by
-        have : 2^m * bitOf fib m ≤ 2^m * 1 := Nat.mul_le_mul_left _ (by omega)
-        rw [Nat.mul_one] at this; omega
-      have hpow_r : 2^(m + 1) = 2^m * 2 := Nat.pow_succ 2 m
-      constructor
-      · rw [hsEnd_eq]
-        constructor
-        · intro htr
-          rw [hsnoc m 0 0 _ (by omega)] at htr
-          rcases htr with ⟨sMid, htr_m, hsout_eq, hsout_lt⟩
-          have hsm : sMid = sMidE := huniq_m sMid htr_m
-          subst hsm
-          rw [Nat.zero_add] at hsout_eq
-          have hmod_m : (mjm + 2^m - chm) % 2^m = fib % 2^m := hiff_m.1 htr_m
-          have hd_eq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := ((hstep_iff _).1 ⟨hsout_eq, hsout_lt⟩).2
-          rw [hmj_succ, hch_succ, mod_split_pow fib m]
-          change ((mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit)) % 2^(m + 1) = _
-          rw [htot, hrw_lo, hpow_r, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_lhs, hmod_m, hd_eq]
-        · intro hmod_succ
-          rw [hmj_succ, hch_succ, mod_split_pow fib m] at hmod_succ
-          change ((mjm + 2^m * mj_bit) + 2^(m + 1) - (chm + 2^m * ch_bit)) % 2^(m + 1) = _ at hmod_succ
-          rw [htot, hrw_lo, hpow_r, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_lhs] at hmod_succ
-          have hlo_eq : (mjm + 2^m - chm) % 2^m = fib % 2^m := by
-            have := congrArg (fun z => z % 2^m) hmod_succ
-            rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlo_lt,
-                Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hf_lt] at this
-            exact this
-          have hd_eq : (mj_bit + 2 - ch_bit - bw) % 2 = bitOf fib m := by
-            have := congrArg (fun z => z / 2^m) hmod_succ
-            rw [Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hlo_lt, Nat.zero_add,
-                Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hf_lt, Nat.zero_add] at this
-            exact this
-          rw [hsnoc m 0 0 _ (by omega)]
-          refine ⟨sMidE, hiff_m.2 hlo_eq, ?_⟩
-          rw [Nat.zero_add]
-          exact (hstep_iff _).2 ⟨rfl, hd_eq⟩
-      · intro sOut htr
-        rw [hsEnd_eq]
-        rw [hsnoc m 0 0 _ (by omega)] at htr
-        rcases htr with ⟨sMid, htr_m, hsout_eq, hsout_lt⟩
-        have hsm : sMid = sMidE := huniq_m sMid htr_m
-        subst hsm
-        rw [Nat.zero_add] at hsout_eq
-        exact ((hstep_iff sOut).1 ⟨hsout_eq, hsout_lt⟩).1
+      rcases ihm (by omega) with ⟨hiff_m, huniq_m⟩
+      exact fibTrace_arith_step m (by omega) a4 a3 c6 e8 e7 fib a2 hiff_m huniq_m
   rcases hboth nb hnb with ⟨hiff, huniq⟩
   constructor
   · rintro ⟨sOut, _, htr⟩
@@ -1273,7 +1313,7 @@ theorem chunk_carries_and_validW11_exact :
         let m1 := maj10 0x2a9 0x142 a3_22
         let br_c6_22 := if 0x0c6 < m1 + br0 then 1 else 0
         (cy_e7_22 == ba22) && (br_c6_22 == 1) && (a3_0 ≤ 0xff8)) = true := by
-  decide
+  rw [w0List_eq, w1List_eq]; decide
 
 #print axioms chunk_carries_and_validW11_exact
 
@@ -1282,7 +1322,7 @@ theorem dw11_add_eq_xor_xmw11_all32768 :
     (w1List.all fun w1 => (w1 + 0x3bc ≥ 1024) && (w1 + 0x3bc - 1024 == xorNat 10 w1 0x044)) = true ∧
     (w2List.all fun w2 => ((w2 + 0x3b0) % 1024 == xorNat 10 w2 0x050)) = true ∧
     (0x050 * 2^22 + 0x044 * 2^12 + 0xaa8 = xm_w11.toNat) := by
-  decide
+  rw [w0List_eq, w1List_eq, w2List_eq]; decide
 
 #print axioms dw11_add_eq_xor_xmw11_all32768
 
@@ -1297,7 +1337,7 @@ theorem chunk_weight_buckets_exact :
     (w2List.filter (fun w2 => bitOf w2 3 == 0 && bitOf w2 0 == 1)).length = 32 ∧
     (w2List.filter (fun w2 => bitOf w2 3 == 1 && bitOf w2 0 == 0)).length = 32 ∧
     (w2List.filter (fun w2 => bitOf w2 3 == 1 && bitOf w2 0 == 1)).length = 32 := by
-  decide
+  rw [w0List_eq, w1List_eq, w2List_eq]; decide
 
 #print axioms chunk_weight_buckets_exact
 
@@ -1340,7 +1380,7 @@ theorem tw6_bit15_pairs_same_support :
     pairOk 0x359db3a9 0x359e33a9 = true ∧
     pairOk 0x35ddb3a9 0x35de33a9 = true ∧
     pairOk 0x361db3a9 0x361e33a9 = true := by
-  decide
+  dsimp only; rw [w0List_eq, w1List_eq]; decide
 
 #print axioms tw6_bit15_pairs_same_support
 
@@ -1353,7 +1393,7 @@ theorem low12_3a9_exact_cap_6144 :
     6144 * 16 = 32768 * 3 ∧
     (1536 * 75 + 1536 * 43 + 1536 * 34 + 1536 * 34) = 285696 ∧
     285696 * 16 = 1523712 * 3 := by
-  decide
+  dsimp only; rw [w0List_eq]; decide
 
 #print axioms low12_3a9_exact_cap_6144
 
