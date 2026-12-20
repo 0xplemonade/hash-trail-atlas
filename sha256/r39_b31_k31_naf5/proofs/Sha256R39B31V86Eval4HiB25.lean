@@ -1270,20 +1270,69 @@ private theorem sg0_w11_and_mask (idx : Nat) :
         Nat.testBit_lt_two_pow h1, Nat.testBit_lt_two_pow h2,
         Nat.testBit_lt_two_pow h3, Nat.testBit_lt_two_pow h4]; rfl
 
+private def loTerm (r b22 w25 lo : Nat) : Nat :=
+  let b1 := bitOf lo 1
+  let b10 := bitOf lo 5
+  let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
+  let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
+  let p25 := w25 ^^^ b10
+  let pat := p19 * 4 + p20 * 2 + p25
+  fld 13 + fld 8 + fld pat + (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0)
+
+private def patDCheck (r b1 b10 b22 w25 : Nat) : Bool :=
+  let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
+  let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
+  let p25 := w25 ^^^ b10
+  let pat := p19 * 4 + p20 * 2 + p25
+  let d := sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+             (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+             (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401))
+  expectedD pat d &&
+    ((pat == 5 && d == 0x3ffe7cbf) == (pat == 5 && r == 2)) &&
+    ((pat == 5 && d == 0x40017cbf) == (pat == 5 && r == 1))
+
+private theorem patDCheck_all (r b1 b10 b22 w25 : Nat)
+    (hr : r = 1 ∨ r = 2) (hb1 : b1 < 2) (hb10 : b10 < 2) (hb22 : b22 < 2) (hw25 : w25 < 2) :
+    expectedD (((if r = 1 then 1 else 0) ^^^ b1 ^^^ b22) * 4 +
+               ((if r = 2 then 1 else 0) ^^^ b1 ^^^ b22) * 2 + (w25 ^^^ b10))
+      (sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+         (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+         (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401))) = true ∧
+    ((((if r = 1 then 1 else 0) ^^^ b1 ^^^ b22) * 4 +
+      ((if r = 2 then 1 else 0) ^^^ b1 ^^^ b22) * 2 + (w25 ^^^ b10)) = 5 →
+      ((sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+         (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+         (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401))) = 0x3ffe7cbf ↔ r = 2) ∧
+      ((sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+         (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+         (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401))) = 0x40017cbf ↔ r = 1)) := by
+  have hall : ∀ b1' < 2, ∀ b10' < 2, ∀ b22' < 2, ∀ w25' < 2,
+      patDCheck 1 b1' b10' b22' w25' = true ∧ patDCheck 2 b1' b10' b22' w25' = true := by
+    decide +kernel
+  have h := hall b1 hb1 b10 hb10 b22 hb22 w25 hw25
+  have hok : patDCheck r b1 b10 b22 w25 = true := by
+    rcases hr with rfl | rfl
+    · exact h.1
+    · exact h.2
+  unfold patDCheck at hok
+  simp only [Bool.and_eq_true] at hok
+  obtain ⟨⟨he, h1⟩, h2⟩ := hok
+  refine ⟨he, fun hpat => ⟨?_, ?_⟩⟩
+  · simp only [hpat, beq_self_eq_true, Bool.true_and] at h1
+    cases hb : (sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+        (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+        (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401)) == 0x3ffe7cbf) <;>
+    cases hr' : (r == 2) <;> simp_all
+  · simp only [hpat, beq_self_eq_true, Bool.true_and] at h2
+    cases hb : (sub32 0x400284c1 (2 * ((if w25 ^^^ b10 == 0 then 0x80 else 0) +
+        (if b22 ^^^ b1 == 0 then 0x8000 else 0) +
+        (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401)) == 0x40017cbf) <;>
+    cases hr' : (r == 1) <;> simp_all
+
 private theorem itemPacked_eval (lo i r : Nat) (hlo : lo < 64) (hi : i < 256) (hr : r < 4) :
     itemPacked (lo + 64 * (4 * i + r)) =
       if r = 0 ∨ r = 3 then fld 13
-      else
-        let b1 := bitOf lo 1
-        let b10 := bitOf lo 5
-        let b22 := bitOf (kpHi13 (4 * i + r)) 3
-        let w25 := bitOf (wHi13 (4 * i + r)) 6
-        let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
-        let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
-        let p25 := w25 ^^^ b10
-        let pat := p19 * 4 + p20 * 2 + p25
-        fld 13 + fld 8 + fld pat +
-          (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0) := by
+      else loTerm r (bitOf (kpHi13 (4 * i + r)) 3) (bitOf (wHi13 (4 * i + r)) 6) lo := by
   let hidx := 4 * i + r
   have hhlt : hidx < 1024 := by omega
   have hloOk := loOk_all lo hlo
@@ -1497,59 +1546,74 @@ private theorem itemPacked_eval (lo i r : Nat) (hlo : lo < 64) (hi : i < 256) (h
     have hlo5_lt : bitOf lo 5 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
     have hb22_lt : bitOf (kpHi13 hidx) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
     have hw25_lt : bitOf (wHi13 hidx) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
-    rcases hr12 with rfl | rfl <;>
-    match hb1v : bitOf lo 1, hb10v : bitOf lo 5, hb22v : bitOf (kpHi13 hidx) 3, hw25v : bitOf (wHi13 hidx) 6 with
-    | 0, 0, 0, 0 => simp [expectedD, sub32, M32]
-    | 0, 0, 0, 1 => simp [expectedD, sub32, M32]
-    | 0, 0, 1, 0 => simp [expectedD, sub32, M32]
-    | 0, 0, 1, 1 => simp [expectedD, sub32, M32]
-    | 0, 1, 0, 0 => simp [expectedD, sub32, M32]
-    | 0, 1, 0, 1 => simp [expectedD, sub32, M32]
-    | 0, 1, 1, 0 => simp [expectedD, sub32, M32]
-    | 0, 1, 1, 1 => simp [expectedD, sub32, M32]
-    | 1, 0, 0, 0 => simp [expectedD, sub32, M32]
-    | 1, 0, 0, 1 => simp [expectedD, sub32, M32]
-    | 1, 0, 1, 0 => simp [expectedD, sub32, M32]
-    | 1, 0, 1, 1 => simp [expectedD, sub32, M32]
-    | 1, 1, 0, 0 => simp [expectedD, sub32, M32]
-    | 1, 1, 0, 1 => simp [expectedD, sub32, M32]
-    | 1, 1, 1, 0 => simp [expectedD, sub32, M32]
-    | 1, 1, 1, 1 => simp [expectedD, sub32, M32]
-    | _ + 2, _, _, _ => omega
-    | _, _ + 2, _, _ => omega
-    | _, _, _ + 2, _ => omega
-    | _, _, _, _ + 2 => omega
+    have ⟨hexp, hd5⟩ := patDCheck_all r (bitOf lo 1) (bitOf lo 5) (bitOf (kpHi13 hidx) 3)
+      (bitOf (wHi13 hidx) 6) hr12 hlo1_lt hlo5_lt hb22_lt hw25_lt
+    rw [hexp]
+    simp only [↓reduceIte, Nat.add_zero]
+    unfold loTerm
+    dsimp only [hidx]
+    have hpat_def : ∀ (x : Nat), (x = 5) ∨ ¬(x = 5) := fun x => Classical.em _
+    rcases hr12 with rfl | rfl
+    · by_cases hpat : (1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 4 +
+          (0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 2 +
+          (bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5) = 5
+      · have ⟨hd11, hd12⟩ := hd5 (by simpa [hidx] using hpat)
+        have hne : sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 1)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) +
+            (if (if (1 : Nat) = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401)) ≠ 0x3ffe7cbf := by
+          intro heq; have := hd11.mp (by simpa [hidx] using heq); omega
+        have heq12 := hd12.mpr rfl
+        have hne' : (sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 1)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) + 0x401)) == 0x3ffe7cbf) = false :=
+          beq_false_of_ne (by simpa using hne)
+        have heq12' : (sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 1)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) + 0x401)) == 0x40017cbf) = true :=
+          beq_iff_eq.mpr (by simpa [hidx] using heq12)
+        have hpat_b : ((1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 4 +
+            (0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 2 +
+            (bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5) == 5) = true := beq_iff_eq.mpr hpat
+        simp only [↓reduceIte, Nat.reduceEqDiff, Nat.add_zero, hpat, hpat_b,
+                   show (0 == 1) = false from rfl, show (5 == 5) = true from rfl,
+                   Bool.false_eq_true, Bool.true_and, hne', heq12',
+                   Bool.and_false, Nat.beq_refl]
+      · have hpat_b : ((1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 4 +
+            (0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 1)) 3) * 2 +
+            (bitOf (wHi13 (4 * i + 1)) 6 ^^^ bitOf lo 5) == 5) = false := beq_false_of_ne hpat
+        simp only [↓reduceIte, Nat.reduceEqDiff, Nat.add_zero, hpat, hpat_b,
+                   Bool.false_and, Bool.false_eq_true]
+    · by_cases hpat : (0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 4 +
+          (1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 2 +
+          (bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5) = 5
+      · have ⟨hd11, hd12⟩ := hd5 (by simpa [hidx] using hpat)
+        have hne : sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 2)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) +
+            (if (if (2 : Nat) = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401)) ≠ 0x40017cbf := by
+          intro heq; have := hd12.mp (by simpa [hidx] using heq); omega
+        have heq11 := hd11.mpr rfl
+        have hne' : (sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 2)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) +
+            0x20000 + 0x401)) == 0x40017cbf) = false :=
+          beq_false_of_ne (by simpa using hne)
+        have heq11' : (sub32 0x400284c1 (2 * ((if bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+            (if bitOf (kpHi13 (4 * i + 2)) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) +
+            0x20000 + 0x401)) == 0x3ffe7cbf) = true :=
+          beq_iff_eq.mpr (by simpa [hidx] using heq11)
+        have hpat_b : ((0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 4 +
+            (1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 2 +
+            (bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5) == 5) = true := beq_iff_eq.mpr hpat
+        simp only [↓reduceIte, Nat.reduceEqDiff, Nat.add_zero, hpat, hpat_b,
+                   show (1 == 1) = true from rfl, show (5 == 5) = true from rfl,
+                   Bool.true_and, hne', heq11',
+                   Bool.and_false, Bool.false_eq_true, Nat.beq_refl]
+      · have hpat_b : ((0 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 4 +
+            (1 ^^^ bitOf lo 1 ^^^ bitOf (kpHi13 (4 * i + 2)) 3) * 2 +
+            (bitOf (wHi13 (4 * i + 2)) 6 ^^^ bitOf lo 5) == 5) = false := beq_false_of_ne hpat
+        simp only [↓reduceIte, Nat.reduceEqDiff, Nat.add_zero, hpat, hpat_b,
+                   Bool.false_and, Bool.false_eq_true]
 
 private def chunkVal : Nat :=
   fld 2 * 32 + fld 3 * 32 + fld 4 * 32 + fld 5 * 32 + fld 8 * 128 +
   fld 11 * 16 + fld 12 * 16 + fld 13 * 256
-
-private def loTerm (r b22 w25 lo : Nat) : Nat :=
-  let b1 := bitOf lo 1
-  let b10 := bitOf lo 5
-  let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
-  let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
-  let p25 := w25 ^^^ b10
-  let pat := p19 * 4 + p20 * 2 + p25
-  fld 13 + fld 8 + fld pat + (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0)
-
-private theorem loSum_r1 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
-    (List.range 64).foldl (fun a lo => a + loTerm 1 b22 w25 lo) 0 =
-      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
-  have hcheck : ∀ b < 2, ∀ w < 2,
-      (List.range 64).foldl (fun a lo => a + loTerm 1 b w lo) 0 =
-        fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
-    decide +kernel
-  exact hcheck b22 hb w25 hw
-
-private theorem loSum_r2 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
-    (List.range 64).foldl (fun a lo => a + loTerm 2 b22 w25 lo) 0 =
-      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
-  have hcheck : ∀ b < 2, ∀ w < 2,
-      (List.range 64).foldl (fun a lo => a + loTerm 2 b w lo) 0 =
-        fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
-    decide +kernel
-  exact hcheck b22 hb w25 hw
 
 private theorem foldl_range_add_init (n : Nat) (f : Nat → Nat) (a : Nat) :
     (List.range n).foldl (fun s x => s + f x) a = a + (List.range n).foldl (fun s x => s + f x) 0 := by
@@ -1586,50 +1650,136 @@ private theorem foldl_range_add (a b : Nat) (f : Nat → Nat) :
       (List.range b).foldl (fun s x => s + f (a + x)) 0 := by
   rw [List.range_add, List.foldl_append, List.foldl_map, foldl_range_add_init]
 
-private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := by
-  have hsplit : ∀ (f : Nat → Nat),
-      (List.range 256).foldl (fun a j => a + f j) 0 =
-      (List.range 64).foldl (fun a lo => a + f lo) 0 +
-      (List.range 64).foldl (fun a lo => a + f (64 + lo)) 0 +
-      (List.range 64).foldl (fun a lo => a + f (128 + lo)) 0 +
-      (List.range 64).foldl (fun a lo => a + f (192 + lo)) 0 := by
-    intro f
-    rw [show 256 = 192 + 64 from rfl, foldl_range_add 192 64 f,
-        show 192 = 128 + 64 from rfl, foldl_range_add 128 64 f,
-        show 128 = 64 + 64 from rfl, foldl_range_add 64 64 f]
-  unfold chunkSum
-  rw [hsplit (fun j => itemPacked (i * 256 + j))]
-  have h0 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + lo)) 0 = 64 * fld 13 := by
-    rw [foldl_range_congr 64 _ (fun _ => fld 13) 0 (fun lo hlo => by
-      have hev := itemPacked_eval lo i 0 hlo hi (by decide)
-      rw [show lo + 64 * (4 * i + 0) = i * 256 + lo by omega] at hev
-      rw [hev]; rfl)]
-    exact foldl_range_const 64 (fld 13)
-  have h3 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (192 + lo))) 0 = 64 * fld 13 := by
-    rw [foldl_range_congr 64 _ (fun _ => fld 13) 0 (fun lo hlo => by
-      have hev := itemPacked_eval lo i 3 hlo hi (by decide)
-      rw [show lo + 64 * (4 * i + 3) = i * 256 + (192 + lo) by omega] at hev
-      rw [hev]; simp)]
-    exact foldl_range_const 64 (fld 13)
-  have hb22_lt : bitOf (kpHi13 (4 * i + 1)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
-  have hw25_lt : bitOf (wHi13 (4 * i + 1)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
-  have hb22_lt2 : bitOf (kpHi13 (4 * i + 2)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
-  have hw25_lt2 : bitOf (wHi13 (4 * i + 2)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
-  have h1 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (64 + lo))) 0 =
+private theorem bitOf_lo1_4q (q r : Nat) (hr : r < 4) :
+    bitOf (4 * q + r) 1 = if r < 2 then 0 else 1 := by
+  unfold bitOf
+  rw [Nat.shiftRight_eq_div_pow, show (2 : Nat) ^ 1 = 2 by decide, Nat.and_one_is_mod]
+  split <;> omega
+
+private theorem foldl_range_lo1_32 (g : Nat → Nat) :
+    (List.range 32).foldl (fun a x => a + g (bitOf x 1)) 0 = 16 * (g 0 + g 1) := by
+  have h4 : ∀ q, (List.range 4).foldl (fun a r => a + g (bitOf (4 * q + r) 1)) 0 = 2 * (g 0 + g 1) := by
+    intro q
+    have h0 : bitOf (4 * q + 0) 1 = 0 := bitOf_lo1_4q q 0 (by decide)
+    have h1 : bitOf (4 * q + 1) 1 = 0 := bitOf_lo1_4q q 1 (by decide)
+    have h2 : bitOf (4 * q + 2) 1 = 1 := bitOf_lo1_4q q 2 (by decide)
+    have h3 : bitOf (4 * q + 3) 1 = 1 := bitOf_lo1_4q q 3 (by decide)
+    change 0 + g (bitOf (4 * q + 0) 1) + g (bitOf (4 * q + 1) 1) +
+        g (bitOf (4 * q + 2) 1) + g (bitOf (4 * q + 3) 1) = 2 * (g 0 + g 1)
+    rw [h0, h1, h2, h3]; omega
+  have hblocks : ∀ k, (List.range (4 * k)).foldl (fun a x => a + g (bitOf x 1)) 0 = k * (2 * (g 0 + g 1)) := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ m ih =>
+      rw [show 4 * (m + 1) = 4 * m + 4 by omega, foldl_range_add (4 * m) 4, ih, h4 m,
+          ← Nat.succ_mul]
+  rw [show (32 : Nat) = 4 * 8 from rfl, hblocks 8]; omega
+
+private theorem foldl_range_lo15_64 (g : Nat → Nat → Nat) :
+    (List.range 64).foldl (fun a lo => a + g (bitOf lo 1) (bitOf lo 5)) 0 =
+      16 * (g 0 0 + g 1 0 + g 0 1 + g 1 1) := by
+  rw [show (64 : Nat) = 32 + 32 from rfl, foldl_range_add 32 32]
+  have hlo : (List.range 32).foldl (fun a lo => a + g (bitOf lo 1) (bitOf lo 5)) 0 =
+      16 * (g 0 0 + g 1 0) := by
+    rw [foldl_range_congr 32 (fun lo => g (bitOf lo 1) (bitOf lo 5)) (fun lo => g (bitOf lo 1) 0) 0
+          (fun lo hlo => by
+            have hb5 : bitOf lo 5 = 0 := by
+              unfold bitOf; rw [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod, show (2 : Nat) ^ 5 = 32 by decide]; omega
+            rw [hb5])]
+    exact foldl_range_lo1_32 (fun b1 => g b1 0)
+  have hhi : (List.range 32).foldl (fun a lo => a + g (bitOf (32 + lo) 1) (bitOf (32 + lo) 5)) 0 =
+      16 * (g 0 1 + g 1 1) := by
+    rw [foldl_range_congr 32 (fun lo => g (bitOf (32 + lo) 1) (bitOf (32 + lo) 5)) (fun lo => g (bitOf lo 1) 1) 0
+          (fun lo hlo => by
+            have hb1 : bitOf (32 + lo) 1 = bitOf lo 1 := by
+              unfold bitOf; rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+                Nat.and_one_is_mod, Nat.and_one_is_mod, show (2 : Nat) ^ 1 = 2 by decide]; omega
+            have hb5 : bitOf (32 + lo) 5 = 1 := by
+              unfold bitOf; rw [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod, show (2 : Nat) ^ 5 = 32 by decide]; omega
+            rw [hb1, hb5])]
+    exact foldl_range_lo1_32 (fun b1 => g b1 1)
+  rw [hlo, hhi]; omega
+
+private def loTermBits (r b22 w25 b1 b10 : Nat) : Nat :=
+  let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
+  let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
+  let p25 := w25 ^^^ b10
+  let pat := p19 * 4 + p20 * 2 + p25
+  fld 13 + fld 8 + fld pat + (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0)
+
+private theorem loSum_r1 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
+    (List.range 64).foldl (fun a lo => a + loTerm 1 b22 w25 lo) 0 =
       fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
-    rw [foldl_range_congr 64 _ (loTerm 1 (bitOf (kpHi13 (4 * i + 1)) 3) (bitOf (wHi13 (4 * i + 1)) 6)) 0 (fun lo hlo => by
-      have hev := itemPacked_eval lo i 1 hlo hi (by decide)
-      rw [show lo + 64 * (4 * i + 1) = i * 256 + (64 + lo) by omega] at hev
-      rw [hev]; rfl)]
-    exact loSum_r1 _ _ hb22_lt hw25_lt
-  have h2 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (128 + lo))) 0 =
+  change (List.range 64).foldl (fun a lo => a + loTermBits 1 b22 w25 (bitOf lo 1) (bitOf lo 5)) 0 = _
+  rw [foldl_range_lo15_64 (loTermBits 1 b22 w25)]
+  match b22, w25 with
+  | 0, 0 | 0, 1 | 1, 0 | 1, 1 =>
+    simp only [loTermBits, ↓reduceIte, Nat.reduceEqDiff, Nat.xor_zero, Nat.reduceXor, Nat.reduceAdd, Nat.reduceMul]
+    generalize fld 2 = f2; generalize fld 3 = f3; generalize fld 4 = f4; generalize fld 5 = f5
+    generalize fld 8 = f8; generalize fld 12 = f12; generalize fld 13 = f13; omega
+  | _ + 2, _ | _, _ + 2 => omega
+
+private theorem loSum_r2 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
+    (List.range 64).foldl (fun a lo => a + loTerm 2 b22 w25 lo) 0 =
       fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
-    rw [foldl_range_congr 64 _ (loTerm 2 (bitOf (kpHi13 (4 * i + 2)) 3) (bitOf (wHi13 (4 * i + 2)) 6)) 0 (fun lo hlo => by
-      have hev := itemPacked_eval lo i 2 hlo hi (by decide)
-      rw [show lo + 64 * (4 * i + 2) = i * 256 + (128 + lo) by omega] at hev
-      rw [hev]; rfl)]
-    exact loSum_r2 _ _ hb22_lt2 hw25_lt2
-  rw [h0, h1, h2, h3]
+  change (List.range 64).foldl (fun a lo => a + loTermBits 2 b22 w25 (bitOf lo 1) (bitOf lo 5)) 0 = _
+  rw [foldl_range_lo15_64 (loTermBits 2 b22 w25)]
+  match b22, w25 with
+  | 0, 0 | 0, 1 | 1, 0 | 1, 1 =>
+    simp only [loTermBits, ↓reduceIte, Nat.reduceEqDiff, Nat.xor_zero, Nat.reduceXor, Nat.reduceAdd, Nat.reduceMul]
+    generalize fld 2 = f2; generalize fld 3 = f3; generalize fld 4 = f4; generalize fld 5 = f5
+    generalize fld 8 = f8; generalize fld 11 = f11; generalize fld 13 = f13; omega
+  | _ + 2, _ | _, _ + 2 => omega
+
+private theorem chunkSum_r0 (i : Nat) (hi : i < 256) :
+    (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + lo)) 0 = 64 * fld 13 := by
+  rw [foldl_range_congr 64 (fun lo => itemPacked (i * 256 + lo)) (fun _ => fld 13) 0 (fun lo hlo => by
+    have hev := itemPacked_eval lo i 0 hlo hi (by decide)
+    rw [show lo + 64 * (4 * i + 0) = i * 256 + lo by omega, if_pos (Or.inl rfl)] at hev
+    exact hev)]
+  exact foldl_range_const 64 (fld 13)
+
+private theorem chunkSum_r3 (i : Nat) (hi : i < 256) :
+    (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (192 + lo))) 0 = 64 * fld 13 := by
+  rw [foldl_range_congr 64 (fun lo => itemPacked (i * 256 + (192 + lo))) (fun _ => fld 13) 0 (fun lo hlo => by
+    have hev := itemPacked_eval lo i 3 hlo hi (by decide)
+    rw [show lo + 64 * (4 * i + 3) = i * 256 + (192 + lo) by omega, if_pos (Or.inr rfl)] at hev
+    exact hev)]
+  exact foldl_range_const 64 (fld 13)
+
+private theorem chunkSum_r1 (i : Nat) (hi : i < 256) :
+    (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (64 + lo))) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
+  have hb22 : bitOf (kpHi13 (4 * i + 1)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have hw25 : bitOf (wHi13 (4 * i + 1)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  rw [foldl_range_congr 64 (fun lo => itemPacked (i * 256 + (64 + lo)))
+        (loTerm 1 (bitOf (kpHi13 (4 * i + 1)) 3) (bitOf (wHi13 (4 * i + 1)) 6)) 0 (fun lo hlo => by
+    have hev := itemPacked_eval lo i 1 hlo hi (by decide)
+    rw [show lo + 64 * (4 * i + 1) = i * 256 + (64 + lo) by omega,
+        if_neg (by decide : ¬((1 : Nat) = 0 ∨ 1 = 3))] at hev
+    exact hev)]
+  exact loSum_r1 _ _ hb22 hw25
+
+private theorem chunkSum_r2 (i : Nat) (hi : i < 256) :
+    (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (128 + lo))) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
+  have hb22 : bitOf (kpHi13 (4 * i + 2)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have hw25 : bitOf (wHi13 (4 * i + 2)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  rw [foldl_range_congr 64 (fun lo => itemPacked (i * 256 + (128 + lo)))
+        (loTerm 2 (bitOf (kpHi13 (4 * i + 2)) 3) (bitOf (wHi13 (4 * i + 2)) 6)) 0 (fun lo hlo => by
+    have hev := itemPacked_eval lo i 2 hlo hi (by decide)
+    rw [show lo + 64 * (4 * i + 2) = i * 256 + (128 + lo) by omega,
+        if_neg (by decide : ¬((2 : Nat) = 0 ∨ 2 = 3))] at hev
+    exact hev)]
+  exact loSum_r2 _ _ hb22 hw25
+
+private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := by
+  unfold chunkSum
+  rw [show (256 : Nat) = 192 + 64 from rfl, foldl_range_add 192 64 (fun j => itemPacked (i * 256 + j)),
+      show (192 : Nat) = 128 + 64 from rfl, foldl_range_add 128 64 (fun j => itemPacked (i * 256 + j)),
+      show (128 : Nat) = 64 + 64 from rfl, foldl_range_add 64 64 (fun j => itemPacked (i * 256 + j)),
+      chunkSum_r0 i hi, chunkSum_r1 i hi, chunkSum_r2 i hi, chunkSum_r3 i hi]
   unfold chunkVal
   generalize fld 2 = f2; generalize fld 3 = f3; generalize fld 4 = f4; generalize fld 5 = f5
   generalize fld 8 = f8; generalize fld 11 = f11; generalize fld 12 = f12; generalize fld 13 = f13
