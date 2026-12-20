@@ -650,8 +650,23 @@ private theorem bitOf_shl_lt32 (x i s : Nat) (hs : s < 32) :
   exact Nat.lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by decide) (by omega))
 
 private theorem scatter_lt_M32 (idx : Nat) : scatter idx < 2 ^ 32 := by
+  have hb : ∀ i s, s < 32 → bitOf idx i <<< s < 2 ^ 32 := fun i s hs => bitOf_shl_lt32 idx i s hs
   unfold scatter
-  repeat (first | apply Nat.or_lt_two_pow | exact bitOf_shl_lt32 _ _ _ (by decide))
+  apply Nat.or_lt_two_pow _ (hb 15 31 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 14 30 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 13 29 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 12 27 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 11 25 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 10 23 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 9 22 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 8 21 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 7 20 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 6 19 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 5 10 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 4 8 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 3 4 (by decide))
+  apply Nat.or_lt_two_pow _ (hb 2 2 (by decide))
+  exact Nat.or_lt_two_pow (hb 0 0 (by decide)) (hb 1 1 (by decide))
 
 private theorem w11Of_lt_M32 (idx : Nat) : w11Of idx < M32 := by
   rw [w11Of, M32]
@@ -1565,6 +1580,12 @@ private theorem foldl_range_congr (n : Nat) (f g : Nat → Nat) (a : Nat)
       exact ih _ (fun y hy => hl y (List.mem_cons_of_mem x hy))
   exact aux (List.range n) a (fun x hx => h x (List.mem_range.mp hx))
 
+private theorem foldl_range_add (a b : Nat) (f : Nat → Nat) :
+    (List.range (a + b)).foldl (fun s x => s + f x) 0 =
+      (List.range a).foldl (fun s x => s + f x) 0 +
+      (List.range b).foldl (fun s x => s + f (a + x)) 0 := by
+  rw [List.range_add, List.foldl_append, List.foldl_map, foldl_range_add_init]
+
 private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := by
   have hsplit : ∀ (f : Nat → Nat),
       (List.range 256).foldl (fun a j => a + f j) 0 =
@@ -1573,20 +1594,9 @@ private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := 
       (List.range 64).foldl (fun a lo => a + f (128 + lo)) 0 +
       (List.range 64).foldl (fun a lo => a + f (192 + lo)) 0 := by
     intro f
-    have hmap : ∀ (base : Nat),
-        (List.range 64).foldl (fun a lo => a + f (base + lo)) 0 =
-        ((List.range 64).map (fun lo => base + lo)).foldl (fun a j => a + f j) 0 := by
-      intro base; rw [List.foldl_map]
-    have hlist : List.range 256 =
-        List.range 64 ++ (List.range 64).map (64 + ·) ++
-        (List.range 64).map (128 + ·) ++ (List.range 64).map (192 + ·) := by
-      rw [show 256 = 192 + 64 from rfl, List.range_add,
-          show 192 = 128 + 64 from rfl, List.range_add,
-          show 128 = 64 + 64 from rfl, List.range_add]
-    rw [hlist, List.foldl_append, List.foldl_append, List.foldl_append, List.foldl_map, List.foldl_map, List.foldl_map]
-    rw [foldl_range_add_init 64 (fun lo => f (64 + lo)),
-        foldl_range_add_init 64 (fun lo => f (128 + lo)),
-        foldl_range_add_init 64 (fun lo => f (192 + lo))]
+    rw [show 256 = 192 + 64 from rfl, foldl_range_add 192 64 f,
+        show 192 = 128 + 64 from rfl, foldl_range_add 128 64 f,
+        show 128 = 64 + 64 from rfl, foldl_range_add 64 64 f]
   unfold chunkSum
   rw [hsplit (fun j => itemPacked (i * 256 + j))]
   have h0 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + lo)) 0 = 64 * fld 13 := by
@@ -1621,6 +1631,8 @@ private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := 
     exact loSum_r2 _ _ hb22_lt2 hw25_lt2
   rw [h0, h1, h2, h3]
   unfold chunkVal
+  generalize fld 2 = f2; generalize fld 3 = f3; generalize fld 4 = f4; generalize fld 5 = f5
+  generalize fld 8 = f8; generalize fld 11 = f11; generalize fld 12 = f12; generalize fld 13 = f13
   omega
 
 /-- **The exhaustive kernel scan** of all `2^16 = 65,536` candidates (no `native_decide`, no compiler
@@ -1630,6 +1642,8 @@ theorem scan_total : scanAll = packed := by
   rw [foldl_range_congr 256 chunkSum (fun _ => chunkVal) 0 chunkSum_eq,
       foldl_range_const 256 chunkVal]
   unfold chunkVal packed
+  generalize fld 2 = f2; generalize fld 3 = f3; generalize fld 4 = f4; generalize fld 5 = f5
+  generalize fld 8 = f8; generalize fld 11 = f11; generalize fld 12 = f12; generalize fld 13 = f13
   omega
 
 theorem packed_fields :
