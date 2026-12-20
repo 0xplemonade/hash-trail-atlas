@@ -323,16 +323,38 @@ private theorem m4Set_eq_ite (m : Mask4) (t : Nat) : (if t < 4 then m4Set m t el
   · rfl
   · rename_i h; match t, h with | 0, h => omega | 1, h => omega | 2, h => omega | 3, h => omega | _ + 4, _ => rfl
 
+private theorem bsStepOne_m4 (M a4 a3 c6 e8 e7 fi ms : Nat) (cy bw a2 : Bool)
+    (acc : Nat × Nat × Nat × Nat) (j : Nat) (hM : M.testBit j = true) :
+    m4OfNat4 (bsStepOne M a4 a3 c6 e8 e7 fi ms (bNat cy) (bNat bw) (bNat a2) acc) j =
+    if ms.testBit j then
+      m4Set (m4OfNat4 acc j)
+        (nfaStepBit (bNat (a4.testBit j)) (bNat (a3.testBit j)) (bNat (c6.testBit j))
+          (bNat (e8.testBit j)) (bNat (e7.testBit j)) (bNat (fi.testBit j))
+          (bNat cy * 2 + bNat bw) (bNat a2))
+    else m4OfNat4 acc j := by
+  have h := bsStepOne_testBit M a4 a3 c6 e8 e7 fi ms cy bw a2 acc j hM
+  dsimp only at h
+  unfold m4OfNat4
+  rw [h]
+  cases ms.testBit j
+  · rfl
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, m4Set_eq_ite]
+
 private theorem bsStep_testBit (M a4 a3 c6 e8 e7 fi : Nat) (m : Nat × Nat × Nat × Nat) (j : Nat)
     (hM : M.testBit j = true) :
     m4OfNat4 (bsStep M a4 a3 c6 e8 e7 fi m) j =
     nfaStepMask4 (bNat (a4.testBit j)) (bNat (a3.testBit j)) (bNat (c6.testBit j))
       (bNat (e8.testBit j)) (bNat (e7.testBit j)) (bNat (fi.testBit j)) (m4OfNat4 m j) := by
-  unfold bsStep nfaStepMask4 m4OfNat4
+  unfold bsStep nfaStepMask4
   rw [show (1:Nat) = bNat true from rfl, show (0:Nat) = bNat false from rfl]
-  repeat rw [bsStepOne_testBit M a4 a3 c6 e8 e7 fi _ _ _ _ _ j hM]
-  simp only [m4Get, bNat, m4Empty]
-  cases m.1.testBit j <;> cases m.2.1.testBit j <;> cases m.2.2.1.testBit j <;> cases m.2.2.2.testBit j <;> simp [m4Set_eq_ite]
+  repeat rw [bsStepOne_m4 M a4 a3 c6 e8 e7 fi _ _ _ _ _ j hM]
+  rw [show bNat true = 1 from rfl, show bNat false = 0 from rfl]
+  have hzero : m4OfNat4 (0, 0, 0, 0) j = m4Empty := by
+    simp only [m4OfNat4, m4Empty, Nat.zero_testBit]
+  rw [hzero]
+  cases h0 : m.1.testBit j <;> cases h1 : m.2.1.testBit j <;>
+  cases h2 : m.2.2.1.testBit j <;> cases h3 : m.2.2.2.testBit j <;>
+    simp only [h0, h1, h2, h3, Bool.false_eq_true, ↓reduceIte, m4OfNat4, m4Get, m4Empty]
 
 private theorem bsRun_testBit (M nb i0 a4 a3 c6 e8 e7 f : Nat)
     (a4s a3s c6s e8s e7s : List Nat) (m : Nat × Nat × Nat × Nat) (j : Nat)
@@ -5354,6 +5376,77 @@ private theorem f32_k2_mask : f32KeyMask 1 (true, false, true, false) (true, fal
 
 private theorem f32_k3_mask : f32KeyMask 1 (false, false, true, false) (false, false, true, false) (false, false, true, false) = 0xf0fff0fff0fff0fff0fff0fff0fff0ff := by decide
 
+private theorem foldl_cnt_add (p : Nat → Bool) (l : List Nat) (a : Nat) :
+    l.foldl (fun c j => if p j then c + 1 else c) a =
+    a + l.foldl (fun c j => if p j then c + 1 else c) 0 := by
+  induction l generalizing a with
+  | nil => simp only [List.foldl_nil, Nat.add_zero]
+  | cons j js ih =>
+    simp only [List.foldl_cons]
+    cases p j
+    · simp only [Bool.false_eq_true, ↓reduceIte]; exact ih a
+    · simp only [↓reduceIte]; rw [ih (a + 1), ih 1]; omega
+
+private theorem foldl_cnt_bad_eq (p : Nat → Bool) (mask : Nat) (l : List Nat) (a : Nat × Nat)
+    (hchk : ∀ j ∈ l, p j = mask.testBit j) :
+    l.foldl (fun (cnt, bad) j =>
+      if p j then (cnt + 1, if bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1 then bad + 1 else bad)
+      else (cnt, bad)) a =
+    (a.1 + l.foldl (fun c j => if mask.testBit j then c + 1 else c) 0,
+     a.2 + l.foldl (fun c j => if mask.testBit j && (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) then c + 1 else c) 0) := by
+  induction l generalizing a with
+  | nil => simp only [List.foldl_nil, Nat.add_zero]
+  | cons j js ih =>
+    simp only [List.foldl_cons]
+    have hj := hchk j (List.mem_cons_self)
+    have hjs : ∀ x ∈ js, p x = mask.testBit x := fun x hx => hchk x (List.mem_cons_of_mem j hx)
+    rw [hj]
+    cases hm : mask.testBit j <;> cases hb : (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) <;>
+      simp only [Bool.false_eq_true, Bool.false_and, Bool.true_and, ↓reduceIte]
+    · exact ih a hjs
+    · exact ih a hjs
+    · rw [ih (a.1 + 1, a.2) hjs, foldl_cnt_add (fun x => mask.testBit x) js 1]
+      exact Prod.ext (by omega) rfl
+    · rw [ih (a.1 + 1, a.2 + 1) hjs,
+          foldl_cnt_add (fun x => mask.testBit x) js 1,
+          foldl_cnt_add (fun x => mask.testBit x && (bitOf (w2Lit.getD x 0) 3 == 0 && bitOf (w2Lit.getD x 0) 5 == 1)) js 1]
+      exact Prod.ext (by omega) (by omega)
+
+private theorem tw6_full32_hmask_eq (w0 w1 : Nat) (acc : Nat × Nat) :
+    w2List.foldl (fun (cnt, bad27) w2 => if (tw3Distinct.any fun F => let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0; if !m4NonEmpty m12 then false else let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0; let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12; if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F w2 ba22 m22) then (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27) else (cnt, bad27)) acc =
+    let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 0x3a9 m4Init0; let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0
+    let mask := f32KeyMask ba22 (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x359db3a9 / 2^12) m12) (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x35ddb3a9 / 2^12) m12) (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x361db3a9 / 2^12) m12)
+    (acc.1 + (List.range' 0 128).foldl (fun c j => if mask.testBit j then c + 1 else c) 0,
+     acc.2 + (List.range' 0 128).foldl (fun c j => if mask.testBit j && (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) then c + 1 else c) 0) := by
+  have hmap : w2List = (List.range' 0 128).map (fun j => w2Lit.getD j 0) := by
+    rw [w2List_eq]; decide
+  rw [hmap, List.foldl_map]
+  rcases hc0 : chunk0Triple w0 with ⟨a3_0, e7_0, c6_0, br0⟩
+  have hba : (if 0x281 < w1 then 1 else 0) = 0 ∨ (if 0x281 < w1 then 1 else 0) = 1 := by
+    split <;> omega
+  have h12 : ∀ F, F % 4096 = 0x3a9 →
+      nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0 =
+      nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 0x3a9 m4Init0 := fun F hF => by
+    rw [nfaRunBits_mod_fib 12, nfaRunBits_mod_fib 12 _ _ _ _ _ 0x3a9]; simp [show 2^12 = 4096 from rfl, hF]
+  apply foldl_cnt_bad_eq
+  intro j hj_mem
+  have hj : j < 128 := by simp [List.mem_range'] at hj_mem; omega
+  unfold tw3Distinct f32KeyMask chunk1Triple; dsimp only
+  simp only [List.any_cons, List.any_nil, Bool.or_false, Nat.testBit_or,
+    h12 0x359db3a9 rfl, h12 0x35ddb3a9 rfl, h12 0x361db3a9 rfl]
+  have hb_f : ∀ F m22,
+      (if m4NonEmpty m22 then bsFull32Mask F (if 0x281 < w1 then 1 else 0) m22 else 0).testBit j =
+      (if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F (w2Lit.getD j 0) (if 0x281 < w1 then 1 else 0) m22) := fun F m22 => by
+    cases m4NonEmpty m22
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Nat.zero_testBit]
+    · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true, bsFull32Mask_bit F _ m22 j hba hj]
+  rw [hb_f, hb_f, hb_f]
+  cases hne : m4NonEmpty (nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 0x3a9 m4Init0)
+  · have hem := m4Empty_of_not_nonEmpty _ hne
+    rw [hem, nfaRunBits_empty, nfaRunBits_empty, nfaRunBits_empty]
+    simp only [m4NonEmpty, m4Empty, Bool.not_false, ↓reduceIte, Bool.or_self]
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]
+
 theorem tw6_full32_e6e7_and_b27_skew_4608 :
     let ok0 := w0List.filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0))
     let check (w0 w1 w2 : Nat) : Bool :=
@@ -5377,64 +5470,6 @@ theorem tw6_full32_e6e7_and_b27_skew_4608 :
     rw [w0List_eq, show w0Lit = [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17] ++ [0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117] ++ [0x400, 0x401, 0x402, 0x403, 0x404, 0x405, 0x406, 0x407, 0x410, 0x411, 0x412, 0x413, 0x414, 0x415, 0x416, 0x417] ++ [0x500, 0x501, 0x502, 0x503, 0x504, 0x505, 0x506, 0x507, 0x510, 0x511, 0x512, 0x513, 0x514, 0x515, 0x516, 0x517] from rfl]; simp only [List.filter_append]
     rw [show ([0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [0x2, 0x3, 0x5, 0x12, 0x13, 0x15] from rfl]; rw [show ([0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [0x102, 0x103, 0x105, 0x112, 0x113, 0x115] from rfl]; rw [show ([0x400, 0x401, 0x402, 0x403, 0x404, 0x405, 0x406, 0x407, 0x410, 0x411, 0x412, 0x413, 0x414, 0x415, 0x416, 0x417]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [] from rfl]; rw [show ([0x500, 0x501, 0x502, 0x503, 0x504, 0x505, 0x506, 0x507, 0x510, 0x511, 0x512, 0x513, 0x514, 0x515, 0x516, 0x517]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [] from rfl]
     rfl
-  have hmask_eq : ∀ w0 w1 acc,
-      w2List.foldl (fun (cnt, bad27) w2 => if (tw3Distinct.any fun F => let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0; if !m4NonEmpty m12 then false else let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0; let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12; if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F w2 ba22 m22) then (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27) else (cnt, bad27)) acc =
-      let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 0x3a9 m4Init0; let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0
-      let mask := f32KeyMask ba22 (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x359db3a9 / 2^12) m12) (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x35ddb3a9 / 2^12) m12) (nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (0x361db3a9 / 2^12) m12)
-      (acc.1 + (List.range' 0 128).foldl (fun c j => if mask.testBit j then c + 1 else c) 0,
-       acc.2 + (List.range' 0 128).foldl (fun c j => if mask.testBit j && (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) then c + 1 else c) 0) := by
-    intro w0 w1 acc
-    have hmap : w2List = (List.range' 0 128).map (fun j => w2Lit.getD j 0) := by
-      rw [w2List_eq]; decide
-    rw [hmap, List.foldl_map]
-    have hba : (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2 = 0 ∨ (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2 = 1 := by unfold chunk1Triple; dsimp only; split <;> omega
-    have h12 : ∀ F, F % 4096 = 0x3a9 → nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 F m4Init0 = nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0 := fun F hF => by
-      rw [nfaRunBits_mod_fib 12, nfaRunBits_mod_fib 12 _ _ _ _ _ 0x3a9]; simp [show 2^12 = 4096 from rfl, hF]
-    have hchk : ∀ j, j < 128 →
-        (tw3Distinct.any fun F => let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0; if !m4NonEmpty m12 then false else let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0; let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12; if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F (w2Lit.getD j 0) ba22 m22) =
-        (f32KeyMask (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2 (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x359db3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0)) (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x35ddb3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0)) (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x361db3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0))).testBit j := fun j hj => by
-      unfold tw3Distinct f32KeyMask; dsimp only
-      simp only [List.any_cons, List.any_nil, Bool.or_false, Nat.testBit_or, h12 0x359db3a9 rfl, h12 0x35ddb3a9 rfl, h12 0x361db3a9 rfl]
-      have hb_f : ∀ F m22, (if m4NonEmpty m22 then bsFull32Mask F (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2 m22 else 0).testBit j = (if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F (w2Lit.getD j 0) (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2 m22) := fun F m22 => by
-        cases m4NonEmpty m22 <;> simp [bsFull32Mask_bit F _ m22 j hba hj]
-      simp only [hb_f]
-      cases hne : m4NonEmpty (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0)
-      · have hem := m4Empty_of_not_nonEmpty _ hne
-        rw [hem, nfaRunBits_empty, nfaRunBits_empty, nfaRunBits_empty]
-        simp only [m4NonEmpty, m4Empty, Bool.not_false, ↓reduceIte, Bool.or_self]
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]
-    have hcnt_add : ∀ (p : Nat → Bool) (l : List Nat) (a : Nat),
-        l.foldl (fun c j => if p j then c + 1 else c) a = a + l.foldl (fun c j => if p j then c + 1 else c) 0 := fun p l => by
-      induction l with | nil => intro a; simp | cons j js ih =>
-        intro a; simp only [List.foldl_cons]
-        cases hp : p j
-        · simp only [Bool.false_eq_true, ↓reduceIte]; exact ih a
-        · simp only [↓reduceIte]; rw [ih (a + 1), ih 1]; omega
-    have hsplit : ∀ (mask : Nat) (l : List Nat) (a : Nat × Nat),
-        l.foldl (fun (cnt, bad) j => if mask.testBit j then (cnt + 1, if bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1 then bad + 1 else bad) else (cnt, bad)) a =
-        (a.1 + l.foldl (fun c j => if mask.testBit j then c + 1 else c) 0,
-         a.2 + l.foldl (fun c j => if mask.testBit j && (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) then c + 1 else c) 0) := fun mask l => by
-      induction l with | nil => intro a; simp | cons j js ih =>
-        intro a; simp only [List.foldl_cons]
-        cases hm : mask.testBit j <;> cases hb : (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1) <;>
-          simp only [Bool.false_eq_true, Bool.false_and, Bool.true_and, ↓reduceIte]
-        · exact ih a
-        · exact ih a
-        · rw [ih (a.1 + 1, a.2), hcnt_add (fun j => mask.testBit j) js 1]; exact Prod.ext (by omega) rfl
-        · rw [ih (a.1 + 1, a.2 + 1), hcnt_add (fun j => mask.testBit j) js 1, hcnt_add (fun j => mask.testBit j && (bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1)) js 1]; exact Prod.ext (by omega) (by omega)
-    let keyM := f32KeyMask (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.2
-      (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x359db3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0))
-      (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x35ddb3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0))
-      (nfaRunBits 10 0 0x142 (chunk1Triple w1 (chunk0Triple w0).2.2.2).1 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.2.1 0x308 (chunk1Triple w1 (chunk0Triple w0).2.2.2).2.1 (0x361db3a9 / 2^12) (nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0))
-    have hg : ∀ (l : List Nat) (a : Nat × Nat), (∀ j ∈ l, j < 128) →
-        l.foldl (fun (cnt, bad27) j => if (tw3Distinct.any fun F => let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0; let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0; if !m4NonEmpty m12 then false else let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0; let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12; if !m4NonEmpty m22 then false else nfaChunk2Full32Ok F (w2Lit.getD j 0) ba22 m22) then (cnt + 1, if bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1 then bad27 + 1 else bad27) else (cnt, bad27)) a =
-        l.foldl (fun (cnt, bad) j => if keyM.testBit j then (cnt + 1, if bitOf (w2Lit.getD j 0) 3 == 0 && bitOf (w2Lit.getD j 0) 5 == 1 then bad + 1 else bad) else (cnt, bad)) a := fun l => by
-      induction l with | nil => intro a _; rfl | cons j js ih =>
-        intro a hl; simp only [List.foldl_cons]
-        rw [show (tw3Distinct.any _) = keyM.testBit j from hchk j (hl j (by simp))]
-        exact ih _ (fun x hx => hl x (by simp [hx]))
-    rw [hg (List.range' 0 128) acc (fun x hx => by simp [List.mem_range'] at hx; omega)]
-    exact hsplit _ _ acc
   have hw0_step : ∀ (w0 : Nat) (acc : Nat × Nat),
       w0 ∈ [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277] →
       w1List.foldl (fun acc1 w1 =>
@@ -5492,7 +5527,7 @@ theorem tw6_full32_e6e7_and_b27_skew_4608 :
         nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 (0x35ddb3a9 / 2^12) (false, true, true, false) = (false, false, true, false) ∧
         nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 (0x361db3a9 / 2^12) (false, true, true, false) = (false, false, true, false) := by
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [w1List_eq]; simp only [List.foldl_cons, List.foldl_nil, hmask_eq]
+    rw [w1List_eq]; simp only [List.foldl_cons, List.foldl_nil, tw6_full32_hmask_eq]
     rw [hm12, hbr1]
     simp only [
       show (chunk1Triple 0xc4 1).2.2.2 = 0 from rfl, show (chunk1Triple 0x144 1).2.2.2 = 0 from rfl,
