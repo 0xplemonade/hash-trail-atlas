@@ -233,9 +233,17 @@ private theorem getLsbD_mask6 (i : Nat) (hi : i < 32) :
 
 private theorem getLsbD_one_shift (p i : Nat) (hp : p < 32) (hi : i < 32) :
     (1#32 <<< p : BitVec 32).getLsbD i = decide (i = p) := by
-  have h : ∀ (a b : Fin 32), (1#32 <<< a.val : BitVec 32).getLsbD b.val = decide (b.val = a.val) := by
-    decide
-  exact h ⟨p, hp⟩ ⟨i, hi⟩
+  simp only [BitVec.getLsbD_shiftLeft, hi, decide_true, Bool.true_and]
+  by_cases hlt : i < p
+  · have hne : i ≠ p := by omega
+    simp only [hlt, decide_true, Bool.not_true, Bool.false_and, hne, decide_false]
+  · simp only [hlt, decide_false, Bool.not_false, Bool.true_and]
+    change (1 : Nat).testBit (i - p) = decide (i = p)
+    by_cases heq : i = p
+    · subst heq; simp only [Nat.sub_self, Nat.testBit_zero, decide_true]
+    · have hpos : 0 < i - p := by omega
+      have hdiv : 1 / 2 ^ (i - p) = 0 := Nat.div_eq_of_lt (Nat.one_lt_pow (by omega) (by decide))
+      simp only [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv, Nat.and_zero, bne_self_eq_false, heq, decide_false]
 
 private theorem getLsbD_eq_tb {w : Nat} (x : BitVec w) (i : Nat) :
     x.getLsbD i = x.toNat.testBit i := rfl
@@ -282,22 +290,33 @@ private theorem bv32_eq_xor_or_msb_of_diff_mask (a b : BitVec 32)
 private theorem add_msb32_getLsbD (x : BitVec 32) (i : Nat) (hi : i < 32) :
     (x + 0x80000000#32).getLsbD i = if i = 31 then !(x.getLsbD 31) else x.getLsbD i := by
   have hxlt := x.isLt
+  have h2p31_pos : 0 < 2 ^ 31 := Nat.pow_pos (by decide : 0 < 2)
+  have h2p32 : 2 ^ 32 = 2 ^ 31 + 2 ^ 31 := by
+    change 2 ^ (31 + 1) = 2 ^ 31 + 2 ^ 31
+    rw [Nat.pow_succ, Nat.mul_two]
   have hval : (x + 0x80000000#32).toNat = (x.toNat + 2 ^ 31) % 2 ^ 32 := by
-    simp [BitVec.toNat_add]
+    rw [BitVec.toNat_add]; rfl
   by_cases h31 : i = 31
   · subst h31
-    simp only [ite_true, getLsbD_eq_tb, hval, Nat.testBit, Nat.shiftRight_eq_div_pow]
+    simp only [↓reduceIte, getLsbD_eq_tb, hval, Nat.testBit, Nat.shiftRight_eq_div_pow]
     by_cases hge : x.toNat < 2 ^ 31
     · have hd1 : x.toNat / 2 ^ 31 = 0 := Nat.div_eq_of_lt hge
+      have hm : (x.toNat + 2 ^ 31) % 2 ^ 32 = x.toNat + 2 ^ 31 :=
+        Nat.mod_eq_of_lt (by omega)
       have hd2 : (x.toNat + 2 ^ 31) % 2 ^ 32 / 2 ^ 31 = 1 := by
-        have : (x.toNat + 2 ^ 31) % 2 ^ 32 = x.toNat + 2 ^ 31 := Nat.mod_eq_of_lt (by omega)
-        rw [this]; omega
-      simp [hd1, hd2]
-    · have hd1 : x.toNat / 2 ^ 31 = 1 := by omega
+        rw [hm, Nat.add_div_right _ h2p31_pos, hd1]
+      rw [hd1, hd2]; rfl
+    · have hge' : 2 ^ 31 ≤ x.toNat := Nat.le_of_not_lt hge
+      have hx_sub_lt : x.toNat - 2 ^ 31 < 2 ^ 31 := by omega
+      have hd1 : x.toNat / 2 ^ 31 = 1 := by
+        have hdecomp : x.toNat = (x.toNat - 2 ^ 31) + 2 ^ 31 := (Nat.sub_add_cancel hge').symm
+        rw [hdecomp, Nat.add_div_right _ h2p31_pos, Nat.div_eq_of_lt hx_sub_lt]
+      have hm : (x.toNat + 2 ^ 31) % 2 ^ 32 = x.toNat - 2 ^ 31 := by
+        have hdecomp : x.toNat + 2 ^ 31 = (x.toNat - 2 ^ 31) + 2 ^ 32 := by omega
+        rw [hdecomp, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
       have hd2 : (x.toNat + 2 ^ 31) % 2 ^ 32 / 2 ^ 31 = 0 := by
-        have : (x.toNat + 2 ^ 31) % 2 ^ 32 = x.toNat - 2 ^ 31 := by omega
-        rw [this]; omega
-      simp [hd1, hd2]
+        rw [hm]; exact Nat.div_eq_of_lt hx_sub_lt
+      rw [hd1, hd2]; rfl
   · have hlt : i < 31 := by omega
     simp only [h31, ite_false, getLsbD_eq_tb, hval]
     have hm : (x.toNat + 2 ^ 31) % 2 ^ 32 % 2 ^ (i + 1) = x.toNat % 2 ^ (i + 1) := by
@@ -477,7 +496,18 @@ private theorem v92_1_bool_kernel :
            if b13 then false else br13,
            (if b13 then e25 else e25 ^^ br13) ^^ ((u24 ^^ m13) && !er24))
       res = (bd24R, br14R, bd25R) := by
-  decide
+  intro b11 b12 b13 r22 r23 x24 u23 er23 e25 u24 er24
+  dsimp only
+  cases b11 <;> cases b12 <;> cases b13 <;> cases r22 <;> cases r23 <;>
+    simp only [Bool.and_true, Bool.and_false, Bool.or_true, Bool.or_false,
+      Bool.not_true, Bool.not_false, Bool.xor_false,
+      Bool.xor_true, Bool.false_eq_true, ↓reduceIte] <;>
+    refine Prod.ext ?_ (Prod.ext rfl ?_)
+  all_goals
+    first
+    | rfl
+    | (cases x24 <;> cases u23 <;> cases er23 <;> rfl)
+    | (cases e25 <;> cases u24 <;> cases er24 <;> rfl)
 
 /-- Theorem 4: Universal bit-exact soundness of `V92-1` (`BR13_OP_G` `4 -> 1`
 collapse and 8-case `(b11, b12, b13)` specialization) across all 48-bit lane
@@ -515,22 +545,71 @@ theorem v92_1_s2_b11_12_13_spec_sound
          (if b13 then e25 else e25 ^^^ br13) ^^^ ((u24 ^^^ m13) &&& ~~~er24))
     res = (bd24R, br14R, bd25R) := by
   have hall : ∀ j : Fin 48, (0xffffffffffff#48 : BitVec 48).getLsbD j.val = true := by decide
-  dsimp only
-  cases b11 <;> cases b12 <;> cases b13 <;>
-  simp only [mask48, Bool.and_true, Bool.and_false, Bool.not_true, Bool.not_false,
-             Bool.false_eq_true, ite_true, ite_false] <;>
-  refine Prod.ext ?_ (Prod.ext ?_ ?_) <;>
-  apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;>
-  simp only [BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_or,
-             BitVec.getLsbD_not, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and,
-             hall ⟨i, hi⟩, Bool.false_xor, Bool.xor_false, Bool.true_xor, Bool.xor_true,
-             Bool.false_and, Bool.and_false, Bool.true_and, Bool.and_true,
-             Bool.not_false, Bool.not_not] <;>
-  first
-  | rfl
-  | (cases R22.getLsbD i <;> cases R23.getLsbD i <;>
-     cases X24.getLsbD i <;> cases u23.getLsbD i <;> cases er23.getLsbD i <;>
-     cases e25.getLsbD i <;> cases u24.getLsbD i <;> cases er24.getLsbD i <;> rfl)
+  have bitEq : ∀ i, i < 48 →
+      ((if b11 && b12 then
+          let xt := X24 ^^^ ((u23 ^^^ R23) &&& ~~~er23)
+          (if b13 then ~~~xt else xt,
+           0#48,
+           e25 ^^^ ((if b13 then ~~~u24 else u24) &&& ~~~er24))
+        else if b11 && !b12 then
+          let m13 := if b13 then ~~~R23 else R23
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else R23,
+           (if b13 then e25 else e25 ^^^ R23) ^^^ ((u24 ^^^ m13) &&& ~~~er24))
+        else
+          let br13 := if b12 then R23 &&& R22 else R23 ||| R22
+          let m13 := if b13 then ~~~br13 else br13
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else br13,
+           (if b13 then e25 else e25 ^^^ br13) ^^^ ((u24 ^^^ m13) &&& ~~~er24))).1.getLsbD i,
+       (if b11 && b12 then
+          let xt := X24 ^^^ ((u23 ^^^ R23) &&& ~~~er23)
+          (if b13 then ~~~xt else xt,
+           0#48,
+           e25 ^^^ ((if b13 then ~~~u24 else u24) &&& ~~~er24))
+        else if b11 && !b12 then
+          let m13 := if b13 then ~~~R23 else R23
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else R23,
+           (if b13 then e25 else e25 ^^^ R23) ^^^ ((u24 ^^^ m13) &&& ~~~er24))
+        else
+          let br13 := if b12 then R23 &&& R22 else R23 ||| R22
+          let m13 := if b13 then ~~~br13 else br13
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else br13,
+           (if b13 then e25 else e25 ^^^ br13) ^^^ ((u24 ^^^ m13) &&& ~~~er24))).2.1.getLsbD i,
+       (if b11 && b12 then
+          let xt := X24 ^^^ ((u23 ^^^ R23) &&& ~~~er23)
+          (if b13 then ~~~xt else xt,
+           0#48,
+           e25 ^^^ ((if b13 then ~~~u24 else u24) &&& ~~~er24))
+        else if b11 && !b12 then
+          let m13 := if b13 then ~~~R23 else R23
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else R23,
+           (if b13 then e25 else e25 ^^^ R23) ^^^ ((u24 ^^^ m13) &&& ~~~er24))
+        else
+          let br13 := if b12 then R23 &&& R22 else R23 ||| R22
+          let m13 := if b13 then ~~~br13 else br13
+          ((X24 ^^^ m13) ^^^ ((u23 ^^^ R23) &&& ~~~er23),
+           if b13 then 0#48 else br13,
+           (if b13 then e25 else e25 ^^^ br13) ^^^ ((u24 ^^^ m13) &&& ~~~er24))).2.2.getLsbD i) =
+      (((X24 ^^^ ((mask48 (!b12) ^^^ ((R23 ^^^ mask48 (!b12)) &&& ((mask48 (!b11) &&& R22) ^^^ mask48 (!b12)))) ^^^ mask48 b13)) ^^^ ((u23 ^^^ R23) &&& ~~~er23)).getLsbD i,
+       (mask48 (!b13) &&& (mask48 (!b12) ^^^ ((R23 ^^^ mask48 (!b12)) &&& ((mask48 (!b11) &&& R22) ^^^ mask48 (!b12))))).getLsbD i,
+       ((e25 ^^^ (mask48 (!b13) &&& (mask48 (!b12) ^^^ ((R23 ^^^ mask48 (!b12)) &&& ((mask48 (!b11) &&& R22) ^^^ mask48 (!b12)))))) ^^^ ((u24 ^^^ ((mask48 (!b12) ^^^ ((R23 ^^^ mask48 (!b12)) &&& ((mask48 (!b11) &&& R22) ^^^ mask48 (!b12)))) ^^^ mask48 b13)) &&& ~~~er24)).getLsbD i) := by
+    intro i hi
+    have hk := v92_1_bool_kernel b11 b12 b13 (R22.getLsbD i) (R23.getLsbD i)
+      (X24.getLsbD i) (u23.getLsbD i) (er23.getLsbD i)
+      (e25.getLsbD i) (u24.getLsbD i) (er24.getLsbD i)
+    cases b11 <;> cases b12 <;> cases b13 <;>
+      simpa only [mask48, Bool.and_true, Bool.and_false, Bool.not_true, Bool.not_false,
+        Bool.false_eq_true, ↓reduceIte, BitVec.getLsbD_xor, BitVec.getLsbD_and,
+        BitVec.getLsbD_or, BitVec.getLsbD_not, BitVec.getLsbD_zero,
+        hi, decide_true, Bool.true_and, hall ⟨i, hi⟩] using hk
+  refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> apply BitVec.eq_of_getLsbD_eq <;> intro i hi
+  · exact congrArg Prod.fst (bitEq i hi)
+  · exact congrArg (fun t => t.2.1) (bitEq i hi)
+  · exact congrArg (fun t => t.2.2) (bitEq i hi)
 
 #print axioms v92_1_s2_b11_12_13_spec_sound
 
@@ -557,7 +636,19 @@ private theorem v92_2_bool_kernel :
       let m18N := if b13 || b14 || b15 || b16 || b17 then b18 else if b18 then !br18N else br18N
       m14N = m14R ∧ br15N = br15R ∧ m15N = m15R ∧ br16N = br16R ∧
       m16N = m16R ∧ br17N = br17R ∧ m17N = m17R ∧ br18N = br18R ∧ m18N = m18R := by
-  decide
+  intro b13 b14 b15 b16 b17 b18 br14In
+  dsimp only
+  cases b13
+  · cases b14
+    · cases b15
+      · cases b16
+        · cases b17
+          · cases b18 <;> cases br14In <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · cases br14In <;> simp
+        · simp
+      · simp
+    · simp
+  · simp
 
 /-- Theorem 5: Universal `BitVec 8` soundness of `V92-2` scalar zero-borrow
 propagation across `FIN14..FIN18` (`b13..b18 : Bool`). -/
@@ -587,17 +678,50 @@ theorem v92_2_fin_zero_borrow_exact
     m14N = m14R ∧ br15N = br15R ∧ m15N = m15R ∧ br16N = br16R ∧
     m16N = m16R ∧ br17N = br17R ∧ m17N = m17R ∧ br18N = br18R ∧ m18N = m18R := by
   have hall8 : ∀ j : Fin 8, (0xff#8 : BitVec 8).getLsbD j.val = true := by decide
-  cases b13 <;> cases b14 <;> cases b15 <;> cases b16 <;> cases b17 <;> cases b18 <;>
-  simp only [mask8, Bool.or_true, Bool.or_false, Bool.not_true, Bool.not_false,
-             Bool.false_eq_true, ite_true, ite_false] <;>
+  have hm8 : ∀ (b : Bool) (i : Nat), i < 8 → (mask8 b).getLsbD i = b := by
+    intro b i hi; cases b
+    · simp only [mask8, Bool.false_eq_true, ↓reduceIte, BitVec.getLsbD_zero]
+    · simp only [mask8, ↓reduceIte, hall8 ⟨i, hi⟩]
+  dsimp only
+  have hpt : ∀ i, i < 8 →
+      let br14 := if b13 then false else br14In.getLsbD i
+      let m14R := b14 ^^ br14
+      let br15R := !b14 && br14
+      let m15R := br15R ^^ b15
+      let br16R := !b15 && br15R
+      let m16R := br16R ^^ b16
+      let br17R := !b16 && br16R
+      let m17R := br17R ^^ b17
+      let br18R := !b17 && br17R
+      let m18R := br18R ^^ b18
+      let m14N := if b13 then b14 else if b14 then !br14 else br14
+      let br15N := if b13 then false else if b14 then false else br14
+      let m15N := if b13 || b14 then b15 else if b15 then !br15N else br15N
+      let br16N := if b13 || b14 then false else if b15 then false else br15N
+      let m16N := if b13 || b14 || b15 then b16 else if b16 then !br16N else br16N
+      let br17N := if b13 || b14 || b15 then false else if b16 then false else br16N
+      let m17N := if b13 || b14 || b15 || b16 then b17 else if b17 then !br17N else br17N
+      let br18N := if b13 || b14 || b15 || b16 then false else if b17 then false else br17N
+      let m18N := if b13 || b14 || b15 || b16 || b17 then b18 else if b18 then !br18N else br18N
+      m14N = m14R ∧ br15N = br15R ∧ m15N = m15R ∧ br16N = br16R ∧
+      m16N = m16R ∧ br17N = br17R ∧ m17N = m17R ∧ br18N = br18R ∧ m18N = m18R :=
+    fun i _ => v92_2_bool_kernel b13 b14 b15 b16 b17 b18 (br14In.getLsbD i)
+  have hite_lsb : ∀ (c : Bool) (a b : BitVec 8) (i : Nat),
+      (if c then a else b).getLsbD i = if c then a.getLsbD i else b.getLsbD i := by
+    intro c a b i; cases c <;> rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-  apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;>
-  simp only [BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
-             BitVec.getLsbD_zero, hi, decide_true, Bool.true_and, hall8 ⟨i, hi⟩,
-             Bool.false_xor, Bool.xor_false, Bool.true_xor, Bool.xor_true,
-             Bool.false_and, Bool.and_false, Bool.true_and, Bool.and_true,
-             Bool.not_false, Bool.not_true] <;>
-  rfl
+    apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;>
+    simp only [hite_lsb, BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
+      BitVec.getLsbD_zero, hi, decide_true, Bool.true_and, hm8 _ i hi]
+  · exact (hpt i hi).1
+  · exact (hpt i hi).2.1
+  · exact (hpt i hi).2.2.1
+  · exact (hpt i hi).2.2.2.1
+  · exact (hpt i hi).2.2.2.2.1
+  · exact (hpt i hi).2.2.2.2.2.1
+  · exact (hpt i hi).2.2.2.2.2.2.1
+  · exact (hpt i hi).2.2.2.2.2.2.2.1
+  · exact (hpt i hi).2.2.2.2.2.2.2.2
 
 #print axioms v92_2_fin_zero_borrow_exact
 
