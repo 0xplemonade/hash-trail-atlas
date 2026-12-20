@@ -12,7 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 PROOF_DIRS = {
-    "sha256/r39_b31_k31_naf5/proofs": 33,
+    "sha256/r39_b31_k31_naf5/proofs": 39,
     "sha256/r40/proofs": 5,
     "blake3/proofs": 1,
     "sha3/proofs": 1,
