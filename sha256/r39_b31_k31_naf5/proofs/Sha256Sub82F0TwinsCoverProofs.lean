@@ -5575,6 +5575,30 @@ private theorem tw6_full32_hw0_step (w0 : Nat) (acc : Nat × Nat)
     f32_k0_mask, f32_k1_mask, f32_k2_mask, f32_k3_mask, f32_k0_cnt, f32_k0_bad]
   exact Prod.ext (by omega) (by omega)
 
+private theorem tw6_foldl_eq (l : List Nat) (acc : Nat × Nat)
+    (hl : ∀ w0 ∈ l, w0 ∈ [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277]) :
+    l.foldl (fun acc w0 =>
+      w1List.foldl (fun acc1 w1 =>
+        w2List.foldl (fun (cnt, bad27) w2 =>
+          if (tw3Distinct.any fun F =>
+            let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0
+            let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0
+            if !m4NonEmpty m12 then false
+            else
+              let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0
+              let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12
+              if !m4NonEmpty m22 then false
+              else nfaChunk2Full32Ok F w2 ba22 m22) then
+            (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27)
+          else (cnt, bad27)) acc1) acc) acc = (acc.1 + 384 * l.length, acc.2) := by
+  induction l generalizing acc with
+  | nil => simp only [List.foldl_nil, List.length_nil, Nat.mul_zero, Nat.add_zero]
+  | cons w0 ws ih =>
+    rw [List.foldl_cons, tw6_full32_hw0_step w0 acc (hl w0 List.mem_cons_self),
+        ih _ (fun x hx => hl x (List.mem_cons_of_mem w0 hx))]
+    simp only [List.length_cons]
+    exact Prod.ext (by omega) rfl
+
 theorem tw6_full32_e6e7_and_b27_skew_4608 :
     let ok0 := w0List.filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0))
     let check (w0 w1 w2 : Nat) : Bool :=
@@ -5595,24 +5619,360 @@ theorem tw6_full32_e6e7_and_b27_skew_4608 :
           else (cnt, bad27)) acc1) acc) (0, 0)
     allRes = (4608, 0) := by
   dsimp only
-  rw [tw6_hok0]
-  simp only [List.foldl_cons, List.foldl_nil]
-  rw [tw6_full32_hw0_step 2 _ (by simp),
-      tw6_full32_hw0_step 3 _ (by simp),
-      tw6_full32_hw0_step 5 _ (by simp),
-      tw6_full32_hw0_step 18 _ (by simp),
-      tw6_full32_hw0_step 19 _ (by simp),
-      tw6_full32_hw0_step 21 _ (by simp),
-      tw6_full32_hw0_step 258 _ (by simp),
-      tw6_full32_hw0_step 259 _ (by simp),
-      tw6_full32_hw0_step 261 _ (by simp),
-      tw6_full32_hw0_step 274 _ (by simp),
-      tw6_full32_hw0_step 275 _ (by simp),
-      tw6_full32_hw0_step 277 _ (by simp)]
+  rw [tw6_hok0, tw6_foldl_eq _ _ (fun _ h => h)]
+  rfl
 
 #print axioms tw6_full32_e6e7_and_b27_skew_4608
 
+private def rowOr4 (a b : Nat × Nat × Nat × Nat) : Nat × Nat × Nat × Nat :=
+  (a.1 ||| b.1, a.2.1 ||| b.2.1, a.2.2.1 ||| b.2.2.1, a.2.2.2 ||| b.2.2.2)
+
+private def specEvalRow (specs : List (Nat × (Nat × Nat × Nat × Nat))) (j : Nat) : Nat × Nat × Nat × Nat :=
+  specs.foldl (fun a (M, v) => if M.testBit j then rowOr4 a v else a) (0, 0, 0, 0)
+
+private def btMatchSpec (bt : BsTwin) (ba w1 : Nat) (sp : Nat × (Nat × Nat × Nat × Nat)) : Bool :=
+  let mt := btM22 bt w1
+  let M := sp.1
+  let v := sp.2
+  let okSlot (x : Nat) := (x == 0) || (x == M)
+  let mc := (mt.1 != 0, mt.2.1 != 0, mt.2.2.1 != 0, mt.2.2.2 != 0)
+  okSlot mt.1 && okSlot mt.2.1 && okSlot mt.2.2.1 && okSlot mt.2.2.2 &&
+  (applyHi4Fast mc (btHi bt ba 0 0) == v.1) &&
+  (applyHi4Fast mc (btHi bt ba 0 1) == v.2.1) &&
+  (applyHi4Fast mc (btHi bt ba 1 0) == v.2.2.1) &&
+  (applyHi4Fast mc (btHi bt ba 1 1) == v.2.2.2) &&
+  (v.1 < 4294967296) && (v.2.1 < 4294967296) && (v.2.2.1 < 4294967296) && (v.2.2.2 < 4294967296)
+
+private def bsMatchesSpecs : List BsTwin → Nat → Nat → List (Nat × (Nat × Nat × Nat × Nat)) → Bool
+  | [], _, _, [] => true
+  | bt :: bts, ba, w1, sp :: sps => btMatchSpec bt ba w1 sp && bsMatchesSpecs bts ba w1 sps
+  | _, _, _, _ => false
+
+private theorem lor_lt_two_pow_32 {a b : Nat} (ha : a < 4294967296) (hb : b < 4294967296) : a ||| b < 4294967296 :=
+  Nat.or_lt_two_pow (show a < 2^32 from ha) (show b < 2^32 from hb)
+
+private theorem bsEvalRow_fold_eq_specs (bts : List BsTwin) (ba w1 j : Nat)
+    (sps : List (Nat × (Nat × Nat × Nat × Nat)))
+    (acc : Nat × Nat × Nat × Nat)
+    (hacc : acc.1 < 4294967296 ∧ acc.2.1 < 4294967296 ∧ acc.2.2.1 < 4294967296 ∧ acc.2.2.2 < 4294967296)
+    (hm : bsMatchesSpecs bts ba w1 sps = true) :
+    bts.foldl (fun (a00, a01, a10, a11) bt =>
+      let m := m4OfNat4 (btM22 bt w1) j
+      if !m4NonEmpty m then (a00, a01, a10, a11)
+      else ((a00 ||| applyHi4Fast m (btHi bt ba 0 0)) % 2^32,
+            (a01 ||| applyHi4Fast m (btHi bt ba 0 1)) % 2^32,
+            (a10 ||| applyHi4Fast m (btHi bt ba 1 0)) % 2^32,
+            (a11 ||| applyHi4Fast m (btHi bt ba 1 1)) % 2^32)) acc =
+    sps.foldl (fun a (M, v) => if M.testBit j then rowOr4 a v else a) acc := by
+  induction bts generalizing sps acc with
+  | nil =>
+    cases sps with
+    | nil => rfl
+    | cons _ _ => simp [bsMatchesSpecs] at hm
+  | cons bt bts ih =>
+    cases sps with
+    | nil => simp [bsMatchesSpecs] at hm
+    | cons sp sps =>
+      simp only [bsMatchesSpecs, Bool.and_eq_true] at hm
+      rcases hm with ⟨hbt, hrest⟩
+      rcases sp with ⟨M, ⟨v0, v1, v2, v3⟩⟩
+      simp only [btMatchSpec, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hbt
+      rcases hbt with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hs1, hs2⟩, hs3⟩, hs4⟩, hv0⟩, hv1⟩, hv2⟩, hv3⟩, hl0⟩, hl1⟩, hl2⟩, hl3⟩
+      rcases acc with ⟨a0, a1, a2, a3⟩
+      simp only [List.foldl_cons]
+      have hslot : ∀ x, (x = 0 ∨ x = M) → x.testBit j = (if M.testBit j then (x != 0) else false) := by
+        intro x hx
+        rcases hx with h0 | hM
+        · rw [h0]; cases M.testBit j <;> simp [Nat.zero_testBit]
+        · rw [hM]; cases hMj : M.testBit j
+          · simp only [Bool.false_eq_true, ↓reduceIte]
+          · simp only [↓reduceIte]
+            by_cases hM0 : M = 0
+            · rw [hM0, Nat.zero_testBit] at hMj; cases hMj
+            · simp [hM0]
+      have hm_eq : m4OfNat4 (btM22 bt w1) j =
+          if M.testBit j then ((btM22 bt w1).1 != 0, (btM22 bt w1).2.1 != 0, (btM22 bt w1).2.2.1 != 0, (btM22 bt w1).2.2.2 != 0)
+          else (false, false, false, false) := by
+        unfold m4OfNat4
+        rw [hslot _ hs1, hslot _ hs2, hslot _ hs3, hslot _ hs4]
+        cases M.testBit j <;> rfl
+      rw [hm_eq]
+      cases hMj : M.testBit j
+      · simp only [Bool.false_eq_true, ↓reduceIte, m4NonEmpty, Bool.or_self, Bool.not_false]
+        exact ih sps (a0, a1, a2, a3) hacc hrest
+      · simp only [↓reduceIte]
+        by_cases hne : m4NonEmpty ((btM22 bt w1).1 != 0, (btM22 bt w1).2.1 != 0, (btM22 bt w1).2.2.1 != 0, (btM22 bt w1).2.2.2 != 0) = true
+        · simp only [hne, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hv0, hv1, hv2, hv3, rowOr4]
+          have h0 : a0 ||| v0 < 4294967296 := lor_lt_two_pow_32 hacc.1 hl0
+          have h1 : a1 ||| v1 < 4294967296 := lor_lt_two_pow_32 hacc.2.1 hl1
+          have h2 : a2 ||| v2 < 4294967296 := lor_lt_two_pow_32 hacc.2.2.1 hl2
+          have h3 : a3 ||| v3 < 4294967296 := lor_lt_two_pow_32 hacc.2.2.2 hl3
+          rw [show (2^32 : Nat) = 4294967296 from rfl,
+              Nat.mod_eq_of_lt h0, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2, Nat.mod_eq_of_lt h3]
+          exact ih sps (a0 ||| v0, a1 ||| v1, a2 ||| v2, a3 ||| v3) ⟨h0, h1, h2, h3⟩ hrest
+        · have hem := m4Empty_of_not_nonEmpty _ (Bool.eq_false_iff.mpr hne)
+          have h0s : v0 = 0 := by rw [← hv0, hem]; simp [applyHi4Fast, m4Empty]
+          have h1s : v1 = 0 := by rw [← hv1, hem]; simp [applyHi4Fast, m4Empty]
+          have h2s : v2 = 0 := by rw [← hv2, hem]; simp [applyHi4Fast, m4Empty]
+          have h3s : v3 = 0 := by rw [← hv3, hem]; simp [applyHi4Fast, m4Empty]
+          have hnf : m4NonEmpty ((btM22 bt w1).1 != 0, (btM22 bt w1).2.1 != 0, (btM22 bt w1).2.2.1 != 0, (btM22 bt w1).2.2.2 != 0) = false := Bool.eq_false_iff.mpr hne
+          simp only [hnf, Bool.not_false, ↓reduceIte, h0s, h1s, h2s, h3s, rowOr4, Nat.or_zero]
+          exact ih sps (a0, a1, a2, a3) hacc hrest
+
+private def pcEvalW1 (rowFn : Nat → Nat × Nat × Nat × Nat) (w1 lo k : Nat) (acc : Nat × Nat × Nat) : Nat × Nat × Nat :=
+  let b19 := bitOf w1 7
+  match k with
+  | 0 => acc
+  | n + 1 =>
+    let w0 := w0Lit.getD lo 0; let b1 := bitOf w0 1; let b10 := bitOf w0 10
+    let r := rowFn lo
+    let p0 := (b1 + b19) % 2; let p1 := (b1 + b19 + 1) % 2
+    let addC (t c z cnt b25 p : Nat) := if b10 == b25 then (t, c, z + cnt) else if p == 1 then (t + cnt, c, z) else (t, c + cnt, z)
+    let (t1, c1, z1) := addC acc.1 acc.2.1 acc.2.2 (pc32 r.1) 0 p0
+    let (t2, c2, z2) := addC t1 c1 z1 (pc32 r.2.1) 1 p0
+    let (t3, c3, z3) := addC t2 c2 z2 (pc32 r.2.2.1) 0 p1
+    let (t4, c4, z4) := addC t3 c3 z3 (pc32 r.2.2.2) 1 p1
+    pcEvalW1 rowFn w1 (lo + 1) n (t4, c4, z4)
+
+private theorem pcEvalW1_add (rowFn : Nat → Nat × Nat × Nat × Nat) (w1 lo k1 k2 : Nat) (acc : Nat × Nat × Nat) :
+    pcEvalW1 rowFn w1 lo (k1 + k2) acc = pcEvalW1 rowFn w1 (lo + k1) k2 (pcEvalW1 rowFn w1 lo k1 acc) := by
+  induction k1 generalizing lo acc with
+  | zero => simp [pcEvalW1]
+  | succ k1 ih =>
+    rw [show k1 + 1 + k2 = (k1 + k2) + 1 from by omega]
+    simp only [pcEvalW1]
+    rw [ih (lo + 1), show lo + 1 + k1 = lo + (k1 + 1) from by omega]
+
+private def fastEvalW1 (pcFn : Nat → Nat × Nat × Nat × Nat) (b19 lo k : Nat) (acc : Nat × Nat × Nat) : Nat × Nat × Nat :=
+  match k with
+  | 0 => acc
+  | n + 1 =>
+    let b1 := (lo / 2) % 2; let b10 := lo / 32
+    let p := pcFn lo
+    let p0 := (b1 + b19) % 2; let p1 := (b1 + b19 + 1) % 2
+    let addC (t c z cnt b25 pr : Nat) := if b10 == b25 then (t, c, z + cnt) else if pr == 1 then (t + cnt, c, z) else (t, c + cnt, z)
+    let (t1, c1, z1) := addC acc.1 acc.2.1 acc.2.2 p.1 0 p0
+    let (t2, c2, z2) := addC t1 c1 z1 p.2.1 1 p0
+    let (t3, c3, z3) := addC t2 c2 z2 p.2.2.1 0 p1
+    let (t4, c4, z4) := addC t3 c3 z3 p.2.2.2 1 p1
+    fastEvalW1 pcFn b19 (lo + 1) n (t4, c4, z4)
+
+private theorem w0Lit_b1_b10 : ∀ lo, lo < 64 →
+    bitOf (w0Lit.getD lo 0) 1 = (lo / 2) % 2 ∧ bitOf (w0Lit.getD lo 0) 10 = lo / 32 := by
+  intro lo hlo
+  have hc : (List.range' 0 64).all (fun i =>
+      (bitOf (w0Lit.getD i 0) 1 == (i / 2) % 2) && (bitOf (w0Lit.getD i 0) 10 == i / 32)) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  have h := Bool.and_eq_true _ _ |>.mp ((List.all_eq_true.1 hc) lo (by simp [List.mem_range']; omega))
+  exact ⟨eq_of_beq h.1, eq_of_beq h.2⟩
+
+private theorem fastEvalW1_add (pcFn : Nat → Nat × Nat × Nat × Nat) (b19 lo k1 k2 : Nat) (acc : Nat × Nat × Nat) :
+    fastEvalW1 pcFn b19 lo (k1 + k2) acc = fastEvalW1 pcFn b19 (lo + k1) k2 (fastEvalW1 pcFn b19 lo k1 acc) := by
+  induction k1 generalizing lo acc with
+  | zero => simp [fastEvalW1]
+  | succ k1 ih =>
+    rw [show k1 + 1 + k2 = (k1 + k2) + 1 from by omega]
+    simp only [fastEvalW1]
+    rw [ih (lo + 1), show lo + 1 + k1 = lo + (k1 + 1) from by omega]
+
+private theorem pcEvalW1_eq_fast (rowFn : Nat → Nat × Nat × Nat × Nat) (pcFn : Nat → Nat × Nat × Nat × Nat) (w1 : Nat)
+    (hpc : ∀ j, j < 64 → (pc32 (rowFn j).1, pc32 (rowFn j).2.1, pc32 (rowFn j).2.2.1, pc32 (rowFn j).2.2.2) = pcFn j) :
+    pcEvalW1 rowFn w1 0 64 (0, 0, 0) = fastEvalW1 pcFn (bitOf w1 7) 0 64 (0, 0, 0) := by
+  have haux : ∀ k lo acc, lo + k ≤ 64 → pcEvalW1 rowFn w1 lo k acc = fastEvalW1 pcFn (bitOf w1 7) lo k acc := by
+    intro k
+    induction k with
+    | zero => intro _ _ _; rfl
+    | succ k ih =>
+      intro lo acc hle
+      unfold pcEvalW1 fastEvalW1
+      have ⟨hb1, hb10⟩ := w0Lit_b1_b10 lo (by omega)
+      have hp := hpc lo (by omega)
+      have hp1 : pc32 (rowFn lo).1 = (pcFn lo).1 := congrArg (·.1) hp
+      have hp2 : pc32 (rowFn lo).2.1 = (pcFn lo).2.1 := congrArg (·.2.1) hp
+      have hp3 : pc32 (rowFn lo).2.2.1 = (pcFn lo).2.2.1 := congrArg (·.2.2.1) hp
+      have hp4 : pc32 (rowFn lo).2.2.2 = (pcFn lo).2.2.2 := congrArg (·.2.2.2) hp
+      dsimp only
+      rw [hb1, hb10, hp1, hp2, hp3, hp4]
+      exact ih (lo + 1) _ (by omega)
+  exact haux 64 0 (0, 0, 0) (by omega)
+
+private theorem bsEvalW1_eq_pcRow (bts : List BsTwin) (w1 : Nat)
+    (sps : List (Nat × (Nat × Nat × Nat × Nat))) (rowFn : Nat → Nat × Nat × Nat × Nat)
+    (hsp : bsMatchesSpecs bts (if 0x281 < w1 then 1 else 0) w1 sps = true)
+    (hrow : ∀ j, j < 64 → specEvalRow sps j = rowFn j) :
+    bsEvalW1 bts w1 0 64 (0, 0, 0) = pcEvalW1 rowFn w1 0 64 (0, 0, 0) := by
+  have haux : ∀ k lo acc, lo + k ≤ 64 → bsEvalW1 bts w1 lo k acc = pcEvalW1 rowFn w1 lo k acc := by
+    intro k
+    induction k with
+    | zero => intro _ _ _; rfl
+    | succ k ih =>
+      intro lo acc hle
+      unfold bsEvalW1 pcEvalW1
+      have hre : bsEvalRow bts (if 0x281 < w1 then 1 else 0) lo w1 = rowFn lo := by
+        have h1 := bsEvalRow_fold_eq_specs bts (if 0x281 < w1 then 1 else 0) w1 lo sps (0, 0, 0, 0)
+          ⟨by decide, by decide, by decide, by decide⟩ hsp
+        change bsEvalRow bts (if 0x281 < w1 then 1 else 0) lo w1 = specEvalRow sps lo at h1
+        exact h1.trans (hrow lo (by omega))
+      dsimp only
+      rw [hre]
+      exact ih (lo + 1) _ (by omega)
+  exact haux 64 0 (0, 0, 0) (by omega)
+
 private def bts_set7Twins : List BsTwin := [bt_359db3a9, bt_35ddb3a9, bt_361db3a9, bt_361e3147]
+
+private def cov_s7_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s7_w0_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s7_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s7_w0_specs j = cov_s7_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s7_w0_specs j == cov_s7_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s7_w0_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s7_w0 : bsEvalW1 bts_set7Twins 0xc4 0 64 (0, 0, 0) = (1024, 1024, 1792) := by
+  have hsp : bsMatchesSpecs bts_set7Twins 0 0xc4 cov_s7_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s7_w0_row j).1, pc32 (cov_s7_w0_row j).2.1, pc32 (cov_s7_w0_row j).2.2.1, pc32 (cov_s7_w0_row j).2.2.2) = cov_s7_w0_pc j := by
+    intro j _
+    unfold cov_s7_w0_row cov_s7_w0_pc
+    by_cases h0 : (0x8e8e8e8e82828282 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set7Twins 0xc4 cov_s7_w0_specs cov_s7_w0_row hsp cov_s7_w0_row_ok,
+      pcEvalW1_eq_fast cov_s7_w0_row cov_s7_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s7_w0_pc 1 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_s7_w0_pc 1 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_s7_w0_pc 1 32 16 (768, 768, 768) = (896, 896, 1280) from rfl]
+  exact (show fastEvalW1 cov_s7_w0_pc 1 48 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
+
+private def cov_s7_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s7_w1_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s7_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s7_w1_specs j = cov_s7_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s7_w1_specs j == cov_s7_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s7_w1_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s7_w1 : bsEvalW1 bts_set7Twins 0x144 0 64 (0, 0, 0) = (1024, 1024, 1792) := by
+  have hsp : bsMatchesSpecs bts_set7Twins 0 0x144 cov_s7_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s7_w1_row j).1, pc32 (cov_s7_w1_row j).2.1, pc32 (cov_s7_w1_row j).2.2.1, pc32 (cov_s7_w1_row j).2.2.2) = cov_s7_w1_pc j := by
+    intro j _
+    unfold cov_s7_w1_row cov_s7_w1_pc
+    by_cases h0 : (0x8e8e8e8e82828282 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set7Twins 0x144 cov_s7_w1_specs cov_s7_w1_row hsp cov_s7_w1_row_ok,
+      pcEvalW1_eq_fast cov_s7_w1_row cov_s7_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s7_w1_pc 0 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_s7_w1_pc 0 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_s7_w1_pc 0 32 16 (768, 768, 768) = (896, 896, 1280) from rfl]
+  exact (show fastEvalW1 cov_s7_w1_pc 0 48 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
+
+private def cov_s7_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s7_w2_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s7_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s7_w2_specs j = cov_s7_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s7_w2_specs j == cov_s7_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s7_w2_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s7_w2 : bsEvalW1 bts_set7Twins 0x2c4 0 64 (0, 0, 0) = (1024, 1024, 1792) := by
+  have hsp : bsMatchesSpecs bts_set7Twins 1 0x2c4 cov_s7_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s7_w2_row j).1, pc32 (cov_s7_w2_row j).2.1, pc32 (cov_s7_w2_row j).2.2.1, pc32 (cov_s7_w2_row j).2.2.2) = cov_s7_w2_pc j := by
+    intro j _
+    unfold cov_s7_w2_row cov_s7_w2_pc
+    by_cases h0 : (0x8e8e8e8e82828282 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set7Twins 0x2c4 cov_s7_w2_specs cov_s7_w2_row hsp cov_s7_w2_row_ok,
+      pcEvalW1_eq_fast cov_s7_w2_row cov_s7_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s7_w2_pc 1 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_s7_w2_pc 1 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_s7_w2_pc 1 32 16 (768, 768, 768) = (896, 896, 1280) from rfl]
+  exact (show fastEvalW1 cov_s7_w2_pc 1 48 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
+
+private def cov_s7_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0x0, 0x0, 0xcccccccc, 0xffffffff))]
+
+private def cov_s7_w3_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else (if (0x2c2c2c2c : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0x0, 0x0, 0xcccccccc, 0xffffffff)))
+
+private theorem cov_s7_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s7_w3_specs j = cov_s7_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s7_w3_specs j == cov_s7_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s7_w3_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8e8e8e8e82828282 : Nat).testBit j then (0, 0, 0, 0) else (if (0x2c2c2c2c : Nat).testBit j then (16, 32, 16, 32) else ((0, 0, 16, 32)))
+
+private theorem cov_s7_w3 : bsEvalW1 bts_set7Twins 0x344 0 64 (0, 0, 0) = (832, 576, 1088) := by
+  have hsp : bsMatchesSpecs bts_set7Twins 1 0x344 cov_s7_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s7_w3_row j).1, pc32 (cov_s7_w3_row j).2.1, pc32 (cov_s7_w3_row j).2.2.1, pc32 (cov_s7_w3_row j).2.2.2) = cov_s7_w3_pc j := by
+    intro j _
+    unfold cov_s7_w3_row cov_s7_w3_pc
+    by_cases h0 : (0x8e8e8e8e82828282 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x2c2c2c2c : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_set7Twins 0x344 cov_s7_w3_specs cov_s7_w3_row hsp cov_s7_w3_row_ok,
+      pcEvalW1_eq_fast cov_s7_w3_row cov_s7_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s7_w3_pc 0 0 16 (0, 0, 0) = (320, 256, 288) from rfl]
+  rw [show fastEvalW1 cov_s7_w3_pc 0 16 16 (320, 256, 288) = (640, 512, 576) from rfl]
+  rw [show fastEvalW1 cov_s7_w3_pc 0 32 16 (640, 512, 576) = (736, 544, 832) from rfl]
+  exact (show fastEvalW1 cov_s7_w3_pc 0 48 16 (736, 544, 832) = (832, 576, 1088) from rfl)
 
 private theorem cover_set7Twins_eq : coverStatsOfTwins (set7Twins.map mkTwinData) = (3904, 3648, 6464) := by
   have hzip : All2 twinMatches (set7Twins.map mkTwinData) bts_set7Twins := by
@@ -5620,33 +5980,160 @@ private theorem cover_set7Twins_eq : coverStatsOfTwins (set7Twins.map mkTwinData
     exact All2.cons tm_359db3a9 (All2.cons tm_35ddb3a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3147 (All2.nil))))
   rw [coverStats_eq_bs _ bts_set7Twins hzip (by unfold set7Twins tw3Distinct twinExtra22; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_set7Twins 0xc4 0 64 (0,0,0) = (1024, 1024, 1792) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set7Twins 0xc4 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0xc4 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0xc4 (0+16+16) 16 (768, 768, 768) = (896, 896, 1280) from rfl]
-    exact (show bsEvalW1 bts_set7Twins 0xc4 (0+16+16+16) 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
-  have hw1 : bsEvalW1 bts_set7Twins 0x144 0 64 (0,0,0) = (1024, 1024, 1792) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set7Twins 0x144 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x144 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x144 (0+16+16) 16 (768, 768, 768) = (896, 896, 1280) from rfl]
-    exact (show bsEvalW1 bts_set7Twins 0x144 (0+16+16+16) 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
-  have hw2 : bsEvalW1 bts_set7Twins 0x2c4 0 64 (0,0,0) = (1024, 1024, 1792) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set7Twins 0x2c4 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x2c4 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x2c4 (0+16+16) 16 (768, 768, 768) = (896, 896, 1280) from rfl]
-    exact (show bsEvalW1 bts_set7Twins 0x2c4 (0+16+16+16) 16 (896, 896, 1280) = (1024, 1024, 1792) from rfl)
-  have hw3 : bsEvalW1 bts_set7Twins 0x344 0 64 (0,0,0) = (832, 576, 1088) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set7Twins 0x344 0 16 (0,0,0) = (320, 256, 288) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x344 (0+16) 16 (320, 256, 288) = (640, 512, 576) from rfl]
-    rw [show bsEvalW1 bts_set7Twins 0x344 (0+16+16) 16 (640, 512, 576) = (736, 544, 832) from rfl]
-    exact (show bsEvalW1 bts_set7Twins 0x344 (0+16+16+16) 16 (736, 544, 832) = (832, 576, 1088) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_s7_w0, cov_s7_w1, cov_s7_w2, cov_s7_w3]; rfl
 
 private def bts_set8Twins : List BsTwin := [bt_359db3a9, bt_35ddb3a9, bt_361db3a9, bt_361e3147, bt_361e313b]
+
+private def cov_s8_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s8_w0_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s8_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s8_w0_specs j = cov_s8_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s8_w0_specs j == cov_s8_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s8_w0_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s8_w0 : bsEvalW1 bts_set8Twins 0xc4 0 64 (0, 0, 0) = (1280, 1280, 2432) := by
+  have hsp : bsMatchesSpecs bts_set8Twins 0 0xc4 cov_s8_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s8_w0_row j).1, pc32 (cov_s8_w0_row j).2.1, pc32 (cov_s8_w0_row j).2.2.1, pc32 (cov_s8_w0_row j).2.2.2) = cov_s8_w0_pc j := by
+    intro j _
+    unfold cov_s8_w0_row cov_s8_w0_pc
+    by_cases h0 : (0x8888888880808080 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set8Twins 0xc4 cov_s8_w0_specs cov_s8_w0_row hsp cov_s8_w0_row_ok,
+      pcEvalW1_eq_fast cov_s8_w0_row cov_s8_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s8_w0_pc 1 0 16 (0, 0, 0) = (448, 448, 448) from rfl]
+  rw [show fastEvalW1 cov_s8_w0_pc 1 16 16 (448, 448, 448) = (896, 896, 896) from rfl]
+  rw [show fastEvalW1 cov_s8_w0_pc 1 32 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
+  exact (show fastEvalW1 cov_s8_w0_pc 1 48 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
+
+private def cov_s8_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s8_w1_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s8_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s8_w1_specs j = cov_s8_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s8_w1_specs j == cov_s8_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s8_w1_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s8_w1 : bsEvalW1 bts_set8Twins 0x144 0 64 (0, 0, 0) = (1280, 1280, 2432) := by
+  have hsp : bsMatchesSpecs bts_set8Twins 0 0x144 cov_s8_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s8_w1_row j).1, pc32 (cov_s8_w1_row j).2.1, pc32 (cov_s8_w1_row j).2.2.1, pc32 (cov_s8_w1_row j).2.2.2) = cov_s8_w1_pc j := by
+    intro j _
+    unfold cov_s8_w1_row cov_s8_w1_pc
+    by_cases h0 : (0x8888888880808080 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set8Twins 0x144 cov_s8_w1_specs cov_s8_w1_row hsp cov_s8_w1_row_ok,
+      pcEvalW1_eq_fast cov_s8_w1_row cov_s8_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s8_w1_pc 0 0 16 (0, 0, 0) = (448, 448, 448) from rfl]
+  rw [show fastEvalW1 cov_s8_w1_pc 0 16 16 (448, 448, 448) = (896, 896, 896) from rfl]
+  rw [show fastEvalW1 cov_s8_w1_pc 0 32 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
+  exact (show fastEvalW1 cov_s8_w1_pc 0 48 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
+
+private def cov_s8_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))]
+
+private def cov_s8_w2_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff))
+
+private theorem cov_s8_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s8_w2_specs j = cov_s8_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s8_w2_specs j == cov_s8_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s8_w2_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8888888880808080 : Nat).testBit j then (0, 0, 0, 0) else ((16, 32, 16, 32))
+
+private theorem cov_s8_w2 : bsEvalW1 bts_set8Twins 0x2c4 0 64 (0, 0, 0) = (1280, 1280, 2432) := by
+  have hsp : bsMatchesSpecs bts_set8Twins 1 0x2c4 cov_s8_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s8_w2_row j).1, pc32 (cov_s8_w2_row j).2.1, pc32 (cov_s8_w2_row j).2.2.1, pc32 (cov_s8_w2_row j).2.2.2) = cov_s8_w2_pc j := by
+    intro j _
+    unfold cov_s8_w2_row cov_s8_w2_pc
+    by_cases h0 : (0x8888888880808080 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set8Twins 0x2c4 cov_s8_w2_specs cov_s8_w2_row hsp cov_s8_w2_row_ok,
+      pcEvalW1_eq_fast cov_s8_w2_row cov_s8_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s8_w2_pc 1 0 16 (0, 0, 0) = (448, 448, 448) from rfl]
+  rw [show fastEvalW1 cov_s8_w2_pc 1 16 16 (448, 448, 448) = (896, 896, 896) from rfl]
+  rw [show fastEvalW1 cov_s8_w2_pc 1 32 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
+  exact (show fastEvalW1 cov_s8_w2_pc 1 48 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
+
+private def cov_s8_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0x0, 0x0, 0xcccccccc, 0xffffffff))]
+
+private def cov_s8_w3_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c2c2c : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else (if (0x8888888880808080 : Nat).testBit j then (0x0, 0x0, 0x0, 0x0) else ((0x0, 0x0, 0xcccccccc, 0xffffffff)))
+
+private theorem cov_s8_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s8_w3_specs j = cov_s8_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s8_w3_specs j == cov_s8_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s8_w3_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c2c2c : Nat).testBit j then (16, 32, 16, 32) else (if (0x8888888880808080 : Nat).testBit j then (0, 0, 0, 0) else ((0, 0, 16, 32)))
+
+private theorem cov_s8_w3 : bsEvalW1 bts_set8Twins 0x344 0 64 (0, 0, 0) = (1024, 640, 1408) := by
+  have hsp : bsMatchesSpecs bts_set8Twins 1 0x344 cov_s8_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s8_w3_row j).1, pc32 (cov_s8_w3_row j).2.1, pc32 (cov_s8_w3_row j).2.2.1, pc32 (cov_s8_w3_row j).2.2.2) = cov_s8_w3_pc j := by
+    intro j _
+    unfold cov_s8_w3_row cov_s8_w3_pc
+    by_cases h0 : (0x2c2c2c2c : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x8888888880808080 : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_set8Twins 0x344 cov_s8_w3_specs cov_s8_w3_row hsp cov_s8_w3_row_ok,
+      pcEvalW1_eq_fast cov_s8_w3_row cov_s8_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s8_w3_pc 0 0 16 (0, 0, 0) = (384, 256, 320) from rfl]
+  rw [show fastEvalW1 cov_s8_w3_pc 0 16 16 (384, 256, 320) = (768, 512, 640) from rfl]
+  rw [show fastEvalW1 cov_s8_w3_pc 0 32 16 (768, 512, 640) = (896, 576, 1024) from rfl]
+  exact (show fastEvalW1 cov_s8_w3_pc 0 48 16 (896, 576, 1024) = (1024, 640, 1408) from rfl)
 
 private theorem cover_set8Twins_eq : coverStatsOfTwins (set8Twins.map mkTwinData) = (4864, 4480, 8704) := by
   have hzip : All2 twinMatches (set8Twins.map mkTwinData) bts_set8Twins := by
@@ -5654,33 +6141,172 @@ private theorem cover_set8Twins_eq : coverStatsOfTwins (set8Twins.map mkTwinData
     exact All2.cons tm_359db3a9 (All2.cons tm_35ddb3a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3147 (All2.cons tm_361e313b (All2.nil)))))
   rw [coverStats_eq_bs _ bts_set8Twins hzip (by unfold set8Twins tw3Distinct twinExtra22; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_set8Twins 0xc4 0 64 (0,0,0) = (1280, 1280, 2432) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set8Twins 0xc4 0 16 (0,0,0) = (448, 448, 448) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0xc4 (0+16) 16 (448, 448, 448) = (896, 896, 896) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0xc4 (0+16+16) 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
-    exact (show bsEvalW1 bts_set8Twins 0xc4 (0+16+16+16) 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
-  have hw1 : bsEvalW1 bts_set8Twins 0x144 0 64 (0,0,0) = (1280, 1280, 2432) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set8Twins 0x144 0 16 (0,0,0) = (448, 448, 448) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x144 (0+16) 16 (448, 448, 448) = (896, 896, 896) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x144 (0+16+16) 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
-    exact (show bsEvalW1 bts_set8Twins 0x144 (0+16+16+16) 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
-  have hw2 : bsEvalW1 bts_set8Twins 0x2c4 0 64 (0,0,0) = (1280, 1280, 2432) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set8Twins 0x2c4 0 16 (0,0,0) = (448, 448, 448) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x2c4 (0+16) 16 (448, 448, 448) = (896, 896, 896) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x2c4 (0+16+16) 16 (896, 896, 896) = (1088, 1088, 1664) from rfl]
-    exact (show bsEvalW1 bts_set8Twins 0x2c4 (0+16+16+16) 16 (1088, 1088, 1664) = (1280, 1280, 2432) from rfl)
-  have hw3 : bsEvalW1 bts_set8Twins 0x344 0 64 (0,0,0) = (1024, 640, 1408) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set8Twins 0x344 0 16 (0,0,0) = (384, 256, 320) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x344 (0+16) 16 (384, 256, 320) = (768, 512, 640) from rfl]
-    rw [show bsEvalW1 bts_set8Twins 0x344 (0+16+16) 16 (768, 512, 640) = (896, 576, 1024) from rfl]
-    exact (show bsEvalW1 bts_set8Twins 0x344 (0+16+16+16) 16 (896, 576, 1024) = (1024, 640, 1408) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_s8_w0, cov_s8_w1, cov_s8_w2, cov_s8_w3]; rfl
 
 private def bts_set12Twins : List BsTwin := [bt_359db3a9, bt_35ddb3a9, bt_361db3a9, bt_361e3147, bt_361e313b, bt_361e3131, bt_251dabb9, bt_33de31a7, bt_341e29a7]
+
+private def cov_s12_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa))]
+
+private def cov_s12_w0_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x7d7d7d7d00000000 : Nat).testBit j then (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff) else (if (0x71717171 : Nat).testBit j then (0xdddddddd, 0xffffffff, 0xffffffff, 0xffffffff) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)))
+
+private theorem cov_s12_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s12_w0_specs j = cov_s12_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s12_w0_specs j == cov_s12_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s12_w0_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x7d7d7d7d00000000 : Nat).testBit j then (32, 32, 32, 32) else (if (0x71717171 : Nat).testBit j then (24, 32, 32, 32) else ((16, 32, 16, 32)))
+
+private theorem cov_s12_w0 : bsEvalW1 bts_set12Twins 0xc4 0 64 (0, 0, 0) = (1920, 1920, 3456) := by
+  have hsp : bsMatchesSpecs bts_set12Twins 0 0xc4 cov_s12_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s12_w0_row j).1, pc32 (cov_s12_w0_row j).2.1, pc32 (cov_s12_w0_row j).2.2.1, pc32 (cov_s12_w0_row j).2.2.2) = cov_s12_w0_pc j := by
+    intro j _
+    unfold cov_s12_w0_row cov_s12_w0_pc
+    by_cases h0 : (0x7d7d7d7d00000000 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x71717171 : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_set12Twins 0xc4 cov_s12_w0_specs cov_s12_w0_row hsp cov_s12_w0_row_ok,
+      pcEvalW1_eq_fast cov_s12_w0_row cov_s12_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s12_w0_pc 1 0 16 (0, 0, 0) = (512, 512, 704) from rfl]
+  rw [show fastEvalW1 cov_s12_w0_pc 1 16 16 (512, 512, 704) = (1024, 1024, 1408) from rfl]
+  rw [show fastEvalW1 cov_s12_w0_pc 1 32 16 (1024, 1024, 1408) = (1472, 1472, 2432) from rfl]
+  exact (show fastEvalW1 cov_s12_w0_pc 1 48 16 (1472, 1472, 2432) = (1920, 1920, 3456) from rfl)
+
+private def cov_s12_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0x0, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa))]
+
+private def cov_s12_w1_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x7d7d7d7d00000000 : Nat).testBit j then (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff) else (if (0x71717171 : Nat).testBit j then (0xdddddddd, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)))
+
+private theorem cov_s12_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s12_w1_specs j = cov_s12_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s12_w1_specs j == cov_s12_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s12_w1_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x7d7d7d7d00000000 : Nat).testBit j then (32, 32, 32, 32) else (if (0x71717171 : Nat).testBit j then (24, 32, 16, 32) else ((16, 32, 16, 32)))
+
+private theorem cov_s12_w1 : bsEvalW1 bts_set12Twins 0x144 0 64 (0, 0, 0) = (1920, 1920, 3200) := by
+  have hsp : bsMatchesSpecs bts_set12Twins 0 0x144 cov_s12_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s12_w1_row j).1, pc32 (cov_s12_w1_row j).2.1, pc32 (cov_s12_w1_row j).2.2.1, pc32 (cov_s12_w1_row j).2.2.2) = cov_s12_w1_pc j := by
+    intro j _
+    unfold cov_s12_w1_row cov_s12_w1_pc
+    by_cases h0 : (0x7d7d7d7d00000000 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x71717171 : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_set12Twins 0x144 cov_s12_w1_specs cov_s12_w1_row hsp cov_s12_w1_row_ok,
+      pcEvalW1_eq_fast cov_s12_w1_row cov_s12_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s12_w1_pc 0 0 16 (0, 0, 0) = (512, 512, 576) from rfl]
+  rw [show fastEvalW1 cov_s12_w1_pc 0 16 16 (512, 512, 576) = (1024, 1024, 1152) from rfl]
+  rw [show fastEvalW1 cov_s12_w1_pc 0 32 16 (1024, 1024, 1152) = (1472, 1472, 2176) from rfl]
+  exact (show fastEvalW1 cov_s12_w1_pc 0 48 16 (1472, 1472, 2176) = (1920, 1920, 3200) from rfl)
+
+private def cov_s12_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0x0, 0xffffffff, 0x0))]
+
+private def cov_s12_w2_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x828282828e8e8e8e : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff))
+
+private theorem cov_s12_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s12_w2_specs j = cov_s12_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s12_w2_specs j == cov_s12_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s12_w2_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x828282828e8e8e8e : Nat).testBit j then (16, 32, 16, 32) else ((32, 32, 32, 32))
+
+private theorem cov_s12_w2 : bsEvalW1 bts_set12Twins 0x2c4 0 64 (0, 0, 0) = (1920, 1920, 3584) := by
+  have hsp : bsMatchesSpecs bts_set12Twins 1 0x2c4 cov_s12_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s12_w2_row j).1, pc32 (cov_s12_w2_row j).2.1, pc32 (cov_s12_w2_row j).2.2.1, pc32 (cov_s12_w2_row j).2.2.2) = cov_s12_w2_pc j := by
+    intro j _
+    unfold cov_s12_w2_row cov_s12_w2_pc
+    by_cases h0 : (0x828282828e8e8e8e : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set12Twins 0x2c4 cov_s12_w2_specs cov_s12_w2_row hsp cov_s12_w2_row_ok,
+      pcEvalW1_eq_fast cov_s12_w2_row cov_s12_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s12_w2_pc 1 0 16 (0, 0, 0) = (512, 512, 768) from rfl]
+  rw [show fastEvalW1 cov_s12_w2_pc 1 16 16 (512, 512, 768) = (1024, 1024, 1536) from rfl]
+  rw [show fastEvalW1 cov_s12_w2_pc 1 32 16 (1024, 1024, 1536) = (1472, 1472, 2560) from rfl]
+  exact (show fastEvalW1 cov_s12_w2_pc 1 48 16 (1472, 1472, 2560) = (1920, 1920, 3584) from rfl)
+
+private def cov_s12_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0x0, 0x0, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0x0, 0x0, 0xffffffff, 0x0))]
+
+private def cov_s12_w3_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8282828282828282 : Nat).testBit j then (0x0, 0x0, 0xcccccccc, 0xffffffff) else (if (0x7d7d0c0c00000000 : Nat).testBit j then (0x0, 0x0, 0xffffffff, 0xffffffff) else (if (0xc0c0c0c : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else (if (0x20202020 : Nat).testBit j then (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff) else ((0xffffffff, 0x0, 0xffffffff, 0xffffffff)))))
+
+private theorem cov_s12_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s12_w3_specs j = cov_s12_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s12_w3_specs j == cov_s12_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s12_w3_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x8282828282828282 : Nat).testBit j then (0, 0, 16, 32) else (if (0x7d7d0c0c00000000 : Nat).testBit j then (0, 0, 32, 32) else (if (0xc0c0c0c : Nat).testBit j then (16, 32, 16, 32) else (if (0x20202020 : Nat).testBit j then (32, 32, 32, 32) else ((32, 0, 32, 32)))))
+
+private theorem cov_s12_w3 : bsEvalW1 bts_set12Twins 0x344 0 64 (0, 0, 0) = (1280, 1280, 2432) := by
+  have hsp : bsMatchesSpecs bts_set12Twins 1 0x344 cov_s12_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s12_w3_row j).1, pc32 (cov_s12_w3_row j).2.1, pc32 (cov_s12_w3_row j).2.2.1, pc32 (cov_s12_w3_row j).2.2.2) = cov_s12_w3_pc j := by
+    intro j _
+    unfold cov_s12_w3_row cov_s12_w3_pc
+    by_cases h0 : (0x8282828282828282 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x7d7d0c0c00000000 : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        by_cases h2 : (0xc0c0c0c : Nat).testBit j = true
+        · simp only [h2, ↓reduceIte]; rfl
+        · simp only [Bool.eq_false_iff.mpr h2, Bool.false_eq_true, ↓reduceIte]
+          by_cases h3 : (0x20202020 : Nat).testBit j = true
+          · simp only [h3, ↓reduceIte]; rfl
+          · simp only [Bool.eq_false_iff.mpr h3, Bool.false_eq_true, ↓reduceIte]
+            rfl
+  rw [bsEvalW1_eq_pcRow bts_set12Twins 0x344 cov_s12_w3_specs cov_s12_w3_row hsp cov_s12_w3_row_ok,
+      pcEvalW1_eq_fast cov_s12_w3_row cov_s12_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s12_w3_pc 0 0 16 (0, 0, 0) = (384, 320, 704) from rfl]
+  rw [show fastEvalW1 cov_s12_w3_pc 0 16 16 (384, 320, 704) = (768, 640, 1408) from rfl]
+  rw [show fastEvalW1 cov_s12_w3_pc 0 32 16 (768, 640, 1408) = (1056, 1056, 1920) from rfl]
+  exact (show fastEvalW1 cov_s12_w3_pc 0 48 16 (1056, 1056, 1920) = (1280, 1280, 2432) from rfl)
 
 private theorem cover_set12Twins_eq : coverStatsOfTwins (set12Twins.map mkTwinData) = (7040, 7040, 12672) := by
   have hzip : All2 twinMatches (set12Twins.map mkTwinData) bts_set12Twins := by
@@ -5688,31 +6314,7 @@ private theorem cover_set12Twins_eq : coverStatsOfTwins (set12Twins.map mkTwinDa
     exact All2.cons tm_359db3a9 (All2.cons tm_35ddb3a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3147 (All2.cons tm_361e313b (All2.cons tm_361e3131 (All2.cons tm_251dabb9 (All2.cons tm_33de31a7 (All2.cons tm_341e29a7 (All2.nil)))))))))
   rw [coverStats_eq_bs _ bts_set12Twins hzip (by unfold set12Twins tw3Distinct twinExtra22; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_set12Twins 0xc4 0 64 (0,0,0) = (1920, 1920, 3456) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set12Twins 0xc4 0 16 (0,0,0) = (512, 512, 704) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0xc4 (0+16) 16 (512, 512, 704) = (1024, 1024, 1408) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0xc4 (0+16+16) 16 (1024, 1024, 1408) = (1472, 1472, 2432) from rfl]
-    exact (show bsEvalW1 bts_set12Twins 0xc4 (0+16+16+16) 16 (1472, 1472, 2432) = (1920, 1920, 3456) from rfl)
-  have hw1 : bsEvalW1 bts_set12Twins 0x144 0 64 (0,0,0) = (1920, 1920, 3200) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set12Twins 0x144 0 16 (0,0,0) = (512, 512, 576) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x144 (0+16) 16 (512, 512, 576) = (1024, 1024, 1152) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x144 (0+16+16) 16 (1024, 1024, 1152) = (1472, 1472, 2176) from rfl]
-    exact (show bsEvalW1 bts_set12Twins 0x144 (0+16+16+16) 16 (1472, 1472, 2176) = (1920, 1920, 3200) from rfl)
-  have hw2 : bsEvalW1 bts_set12Twins 0x2c4 0 64 (0,0,0) = (1920, 1920, 3584) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set12Twins 0x2c4 0 16 (0,0,0) = (512, 512, 768) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x2c4 (0+16) 16 (512, 512, 768) = (1024, 1024, 1536) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x2c4 (0+16+16) 16 (1024, 1024, 1536) = (1472, 1472, 2560) from rfl]
-    exact (show bsEvalW1 bts_set12Twins 0x2c4 (0+16+16+16) 16 (1472, 1472, 2560) = (1920, 1920, 3584) from rfl)
-  have hw3 : bsEvalW1 bts_set12Twins 0x344 0 64 (0,0,0) = (1280, 1280, 2432) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set12Twins 0x344 0 16 (0,0,0) = (384, 320, 704) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x344 (0+16) 16 (384, 320, 704) = (768, 640, 1408) from rfl]
-    rw [show bsEvalW1 bts_set12Twins 0x344 (0+16+16) 16 (768, 640, 1408) = (1056, 1056, 1920) from rfl]
-    exact (show bsEvalW1 bts_set12Twins 0x344 (0+16+16+16) 16 (1056, 1056, 1920) = (1280, 1280, 2432) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_s12_w0, cov_s12_w1, cov_s12_w2, cov_s12_w3]; rfl
 
 theorem constructive_cover_N7_N8_N12 :
     let s7 := coverStatsOfTwins (set7Twins.map mkTwinData)
@@ -5730,39 +6332,299 @@ theorem constructive_cover_N7_N8_N12 :
 
 private def bts_set24Twins : List BsTwin := [bt_359db3a9, bt_35ddb3a9, bt_361db3a9, bt_361e3147, bt_361e313b, bt_361e3131, bt_251dabb9, bt_33de31a7, bt_341e29a7, bt_345e31ab, bt_271db1a5, bt_34ddb1a5, bt_131e31ab, bt_265dada5, bt_24ddad9b, bt_26ddb1a9, bt_34ddb1a8, bt_24ddada9, bt_341e31a7, bt_24ddada8, bt_2a1dacc1]
 
+private def cov_s24_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0x55555555, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x5151515100000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0))]
+
+private def cov_s24_w0_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x202000008080808 : Nat).testBit j then (0xdddddddd, 0xffffffff, 0xffffffff, 0xffffffff) else ((0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff))
+
+private theorem cov_s24_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s24_w0_specs j = cov_s24_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s24_w0_specs j == cov_s24_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s24_w0_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x202000008080808 : Nat).testBit j then (24, 32, 32, 32) else ((32, 32, 32, 32))
+
+private theorem cov_s24_w0 : bsEvalW1 bts_set24Twins 0xc4 0 64 (0, 0, 0) = (2032, 2048, 4064) := by
+  have hsp : bsMatchesSpecs bts_set24Twins 0 0xc4 cov_s24_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s24_w0_row j).1, pc32 (cov_s24_w0_row j).2.1, pc32 (cov_s24_w0_row j).2.2.1, pc32 (cov_s24_w0_row j).2.2.2) = cov_s24_w0_pc j := by
+    intro j _
+    unfold cov_s24_w0_row cov_s24_w0_pc
+    by_cases h0 : (0x202000008080808 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set24Twins 0xc4 cov_s24_w0_specs cov_s24_w0_row hsp cov_s24_w0_row_ok,
+      pcEvalW1_eq_fast cov_s24_w0_row cov_s24_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s24_w0_pc 1 0 16 (0, 0, 0) = (512, 512, 1008) from rfl]
+  rw [show fastEvalW1 cov_s24_w0_pc 1 16 16 (512, 512, 1008) = (1024, 1024, 2016) from rfl]
+  rw [show fastEvalW1 cov_s24_w0_pc 1 32 16 (1024, 1024, 2016) = (1536, 1536, 3040) from rfl]
+  exact (show fastEvalW1 cov_s24_w0_pc 1 48 16 (1536, 1536, 3040) = (2032, 2048, 4064) from rfl)
+
+private def cov_s24_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0x0, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x0, 0x0)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0x44444444, 0x55555555, 0x0, 0x0)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0x0, 0x0)), (0x707070700000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c2c2c, (0x55555555, 0x0, 0x0, 0x0)), (0x515151515151, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c00000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0x717171717171, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x5151515100000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0))]
+
+private def cov_s24_w1_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x202000008080808 : Nat).testBit j then (0xdddddddd, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff))
+
+private theorem cov_s24_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s24_w1_specs j = cov_s24_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s24_w1_specs j == cov_s24_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s24_w1_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x202000008080808 : Nat).testBit j then (24, 32, 16, 32) else ((32, 32, 32, 32))
+
+private theorem cov_s24_w1 : bsEvalW1 bts_set24Twins 0x144 0 64 (0, 0, 0) = (2016, 2032, 4000) := by
+  have hsp : bsMatchesSpecs bts_set24Twins 0 0x144 cov_s24_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s24_w1_row j).1, pc32 (cov_s24_w1_row j).2.1, pc32 (cov_s24_w1_row j).2.2.1, pc32 (cov_s24_w1_row j).2.2.2) = cov_s24_w1_pc j := by
+    intro j _
+    unfold cov_s24_w1_row cov_s24_w1_pc
+    by_cases h0 : (0x202000008080808 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_set24Twins 0x144 cov_s24_w1_specs cov_s24_w1_row hsp cov_s24_w1_row_ok,
+      pcEvalW1_eq_fast cov_s24_w1_row cov_s24_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s24_w1_pc 0 0 16 (0, 0, 0) = (512, 512, 976) from rfl]
+  rw [show fastEvalW1 cov_s24_w1_pc 0 16 16 (512, 512, 976) = (1024, 1024, 1952) from rfl]
+  rw [show fastEvalW1 cov_s24_w1_pc 0 32 16 (1024, 1024, 1952) = (1536, 1536, 2976) from rfl]
+  exact (show fastEvalW1 cov_s24_w1_pc 0 48 16 (1536, 1536, 2976) = (2016, 2032, 4000) from rfl)
+
+private def cov_s24_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x5151515100000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0))]
+
+private def cov_s24_w2_row (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)
+
+private theorem cov_s24_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s24_w2_specs j = cov_s24_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s24_w2_specs j == cov_s24_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s24_w2_pc (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (32, 32, 32, 32)
+
+private theorem cov_s24_w2 : bsEvalW1 bts_set24Twins 0x2c4 0 64 (0, 0, 0) = (2048, 2048, 4096) := by
+  have hsp : bsMatchesSpecs bts_set24Twins 1 0x2c4 cov_s24_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s24_w2_row j).1, pc32 (cov_s24_w2_row j).2.1, pc32 (cov_s24_w2_row j).2.2.1, pc32 (cov_s24_w2_row j).2.2.2) = cov_s24_w2_pc j := by
+    intro j _
+    unfold cov_s24_w2_row cov_s24_w2_pc
+    rfl
+  rw [bsEvalW1_eq_pcRow bts_set24Twins 0x2c4 cov_s24_w2_specs cov_s24_w2_row hsp cov_s24_w2_row_ok,
+      pcEvalW1_eq_fast cov_s24_w2_row cov_s24_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s24_w2_pc 1 0 16 (0, 0, 0) = (512, 512, 1024) from rfl]
+  rw [show fastEvalW1 cov_s24_w2_pc 1 16 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
+  rw [show fastEvalW1 cov_s24_w2_pc 1 32 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
+  exact (show fastEvalW1 cov_s24_w2_pc 1 48 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
+
+private def cov_s24_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0x0, 0x0, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0x0, 0x0, 0xffffffff, 0x0)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0x0, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x70607060706, (0x0, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x0, 0x0, 0xffffffff, 0x0)), (0x5151515100000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x0, 0x0, 0x33333333, 0x0))]
+
+private def cov_s24_w3_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2020202 : Nat).testBit j then (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xffffffff) else (if (0x80808080 : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xffffffff, 0xffffffff) else ((0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)))
+
+private theorem cov_s24_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s24_w3_specs j = cov_s24_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s24_w3_specs j == cov_s24_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s24_w3_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2020202 : Nat).testBit j then (32, 16, 32, 32) else (if (0x80808080 : Nat).testBit j then (16, 32, 32, 32) else ((32, 32, 32, 32)))
+
+private theorem cov_s24_w3 : bsEvalW1 bts_set24Twins 0x344 0 64 (0, 0, 0) = (2048, 1984, 4032) := by
+  have hsp : bsMatchesSpecs bts_set24Twins 1 0x344 cov_s24_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s24_w3_row j).1, pc32 (cov_s24_w3_row j).2.1, pc32 (cov_s24_w3_row j).2.2.1, pc32 (cov_s24_w3_row j).2.2.2) = cov_s24_w3_pc j := by
+    intro j _
+    unfold cov_s24_w3_row cov_s24_w3_pc
+    by_cases h0 : (0x2020202 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x80808080 : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_set24Twins 0x344 cov_s24_w3_specs cov_s24_w3_row hsp cov_s24_w3_row_ok,
+      pcEvalW1_eq_fast cov_s24_w3_row cov_s24_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s24_w3_pc 0 0 16 (0, 0, 0) = (512, 480, 992) from rfl]
+  rw [show fastEvalW1 cov_s24_w3_pc 0 16 16 (512, 480, 992) = (1024, 960, 1984) from rfl]
+  rw [show fastEvalW1 cov_s24_w3_pc 0 32 16 (1024, 960, 1984) = (1536, 1472, 3008) from rfl]
+  exact (show fastEvalW1 cov_s24_w3_pc 0 48 16 (1536, 1472, 3008) = (2048, 1984, 4032) from rfl)
+
 private theorem cover_set24Twins_eq : coverStatsOfTwins (set24Twins.map mkTwinData) = (8144, 8112, 16192) := by
   have hzip : All2 twinMatches (set24Twins.map mkTwinData) bts_set24Twins := by
     unfold set24Twins tw3Distinct twinExtra22 bts_set24Twins; simp only [List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append, List.map_cons, List.map_nil]
     exact All2.cons tm_359db3a9 (All2.cons tm_35ddb3a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3147 (All2.cons tm_361e313b (All2.cons tm_361e3131 (All2.cons tm_251dabb9 (All2.cons tm_33de31a7 (All2.cons tm_341e29a7 (All2.cons tm_345e31ab (All2.cons tm_271db1a5 (All2.cons tm_34ddb1a5 (All2.cons tm_131e31ab (All2.cons tm_265dada5 (All2.cons tm_24ddad9b (All2.cons tm_26ddb1a9 (All2.cons tm_34ddb1a8 (All2.cons tm_24ddada9 (All2.cons tm_341e31a7 (All2.cons tm_24ddada8 (All2.cons tm_2a1dacc1 (All2.nil)))))))))))))))))))))
   rw [coverStats_eq_bs _ bts_set24Twins hzip (by unfold set24Twins tw3Distinct twinExtra22; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_set24Twins 0xc4 0 64 (0,0,0) = (2032, 2048, 4064) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set24Twins 0xc4 0 16 (0,0,0) = (512, 512, 1008) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0xc4 (0+16) 16 (512, 512, 1008) = (1024, 1024, 2016) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0xc4 (0+16+16) 16 (1024, 1024, 2016) = (1536, 1536, 3040) from rfl]
-    exact (show bsEvalW1 bts_set24Twins 0xc4 (0+16+16+16) 16 (1536, 1536, 3040) = (2032, 2048, 4064) from rfl)
-  have hw1 : bsEvalW1 bts_set24Twins 0x144 0 64 (0,0,0) = (2016, 2032, 4000) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set24Twins 0x144 0 16 (0,0,0) = (512, 512, 976) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x144 (0+16) 16 (512, 512, 976) = (1024, 1024, 1952) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x144 (0+16+16) 16 (1024, 1024, 1952) = (1536, 1536, 2976) from rfl]
-    exact (show bsEvalW1 bts_set24Twins 0x144 (0+16+16+16) 16 (1536, 1536, 2976) = (2016, 2032, 4000) from rfl)
-  have hw2 : bsEvalW1 bts_set24Twins 0x2c4 0 64 (0,0,0) = (2048, 2048, 4096) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set24Twins 0x2c4 0 16 (0,0,0) = (512, 512, 1024) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x2c4 (0+16) 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x2c4 (0+16+16) 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
-    exact (show bsEvalW1 bts_set24Twins 0x2c4 (0+16+16+16) 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
-  have hw3 : bsEvalW1 bts_set24Twins 0x344 0 64 (0,0,0) = (2048, 1984, 4032) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set24Twins 0x344 0 16 (0,0,0) = (512, 480, 992) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x344 (0+16) 16 (512, 480, 992) = (1024, 960, 1984) from rfl]
-    rw [show bsEvalW1 bts_set24Twins 0x344 (0+16+16) 16 (1024, 960, 1984) = (1536, 1472, 3008) from rfl]
-    exact (show bsEvalW1 bts_set24Twins 0x344 (0+16+16+16) 16 (1536, 1472, 3008) = (2048, 1984, 4032) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_s24_w0, cov_s24_w1, cov_s24_w2, cov_s24_w3]; rfl
 
 private def bts_set28Twins : List BsTwin := [bt_359db3a9, bt_35ddb3a9, bt_361db3a9, bt_361e3147, bt_361e313b, bt_361e3131, bt_251dabb9, bt_33de31a7, bt_341e29a7, bt_345e31ab, bt_271db1a5, bt_34ddb1a5, bt_131e31ab, bt_265dada5, bt_24ddad9b, bt_26ddb1a9, bt_34ddb1a8, bt_24ddada9, bt_341e31a7, bt_24ddada8, bt_2a1dacc1, bt_311e3339, bt_341e2aab, bt_35f5b3bd, bt_345e31a1]
+
+private def cov_s28_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0x55555555, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x5151515100000000, (0x55555555, 0x55555555, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0)), (0x2c2c2c2c, (0x33333333, 0x33333333, 0x77777777, 0x33333333)), (0x706000000000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x0, (0x0, 0x0, 0x0, 0x0)), (0xc0c0c0c0c0c0, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa))]
+
+private def cov_s28_w0_row (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)
+
+private theorem cov_s28_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s28_w0_specs j = cov_s28_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s28_w0_specs j == cov_s28_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s28_w0_pc (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (32, 32, 32, 32)
+
+private theorem cov_s28_w0 : bsEvalW1 bts_set28Twins 0xc4 0 64 (0, 0, 0) = (2048, 2048, 4096) := by
+  have hsp : bsMatchesSpecs bts_set28Twins 0 0xc4 cov_s28_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s28_w0_row j).1, pc32 (cov_s28_w0_row j).2.1, pc32 (cov_s28_w0_row j).2.2.1, pc32 (cov_s28_w0_row j).2.2.2) = cov_s28_w0_pc j := by
+    intro j _
+    unfold cov_s28_w0_row cov_s28_w0_pc
+    rfl
+  rw [bsEvalW1_eq_pcRow bts_set28Twins 0xc4 cov_s28_w0_specs cov_s28_w0_row hsp cov_s28_w0_row_ok,
+      pcEvalW1_eq_fast cov_s28_w0_row cov_s28_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s28_w0_pc 1 0 16 (0, 0, 0) = (512, 512, 1024) from rfl]
+  rw [show fastEvalW1 cov_s28_w0_pc 1 16 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
+  rw [show fastEvalW1 cov_s28_w0_pc 1 32 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
+  exact (show fastEvalW1 cov_s28_w0_pc 1 48 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
+
+private def cov_s28_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x55555555, 0x0, 0x0, 0x0)), (0x7171717100000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x0, 0x0)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0x44444444, 0x55555555, 0x0, 0x0)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0x0, 0x0)), (0x707070700000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c2c2c, (0x55555555, 0x0, 0x0, 0x0)), (0x515151515151, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c00000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0x717171717171, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x5151515100000000, (0x55555555, 0x55555555, 0x0, 0x0)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0)), (0x2c2c2c2c, (0x33333333, 0x33333333, 0x77777777, 0x33333333)), (0x706000000000000, (0xffffffff, 0xaaaaaaaa, 0xffffffff, 0xaaaaaaaa)), (0x0, (0x0, 0x0, 0x0, 0x0)), (0xc0c0c0c0c0c0, (0xffffffff, 0xaaaaaaaa, 0x0, 0x0))]
+
+private def cov_s28_w1_row (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)
+
+private theorem cov_s28_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s28_w1_specs j = cov_s28_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s28_w1_specs j == cov_s28_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s28_w1_pc (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (32, 32, 32, 32)
+
+private theorem cov_s28_w1 : bsEvalW1 bts_set28Twins 0x144 0 64 (0, 0, 0) = (2048, 2048, 4096) := by
+  have hsp : bsMatchesSpecs bts_set28Twins 0 0x144 cov_s28_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s28_w1_row j).1, pc32 (cov_s28_w1_row j).2.1, pc32 (cov_s28_w1_row j).2.2.1, pc32 (cov_s28_w1_row j).2.2.2) = cov_s28_w1_pc j := by
+    intro j _
+    unfold cov_s28_w1_row cov_s28_w1_pc
+    rfl
+  rw [bsEvalW1_eq_pcRow bts_set28Twins 0x144 cov_s28_w1_specs cov_s28_w1_row hsp cov_s28_w1_row_ok,
+      pcEvalW1_eq_fast cov_s28_w1_row cov_s28_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s28_w1_pc 0 0 16 (0, 0, 0) = (512, 512, 1024) from rfl]
+  rw [show fastEvalW1 cov_s28_w1_pc 0 16 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
+  rw [show fastEvalW1 cov_s28_w1_pc 0 32 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
+  exact (show fastEvalW1 cov_s28_w1_pc 0 48 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
+
+private def cov_s28_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x70607060706, (0xf3f3f3f3, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x5151515100000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x33333333, 0x0, 0x33333333, 0x0)), (0x2c2c2c2c, (0x33333333, 0x33333333, 0x77777777, 0x33333333)), (0x706000000000000, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x0, (0x0, 0x0, 0x0, 0x0)), (0xc0c0c0c0c0c0, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa))]
+
+private def cov_s28_w2_row (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)
+
+private theorem cov_s28_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s28_w2_specs j = cov_s28_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s28_w2_specs j == cov_s28_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s28_w2_pc (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (32, 32, 32, 32)
+
+private theorem cov_s28_w2 : bsEvalW1 bts_set28Twins 0x2c4 0 64 (0, 0, 0) = (2048, 2048, 4096) := by
+  have hsp : bsMatchesSpecs bts_set28Twins 1 0x2c4 cov_s28_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s28_w2_row j).1, pc32 (cov_s28_w2_row j).2.1, pc32 (cov_s28_w2_row j).2.2.1, pc32 (cov_s28_w2_row j).2.2.2) = cov_s28_w2_pc j := by
+    intro j _
+    unfold cov_s28_w2_row cov_s28_w2_pc
+    rfl
+  rw [bsEvalW1_eq_pcRow bts_set28Twins 0x2c4 cov_s28_w2_specs cov_s28_w2_row hsp cov_s28_w2_row_ok,
+      pcEvalW1_eq_fast cov_s28_w2_row cov_s28_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s28_w2_pc 1 0 16 (0, 0, 0) = (512, 512, 1024) from rfl]
+  rw [show fastEvalW1 cov_s28_w2_pc 1 16 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
+  rw [show fastEvalW1 cov_s28_w2_pc 1 32 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
+  exact (show fastEvalW1 cov_s28_w2_pc 1 48 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
+
+private def cov_s28_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x7171717171717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x707070707070707, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x8080808080808080, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0x0, 0x0, 0xffffffff, 0xffffffff)), (0x717171717171, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x7171717100000000, (0x0, 0x0, 0xffffffff, 0x0)), (0x70607060706, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa)), (0xe0e0e0e0e0e0, (0x0, 0x0, 0xffffffff, 0x0)), (0xe0e0e0e0e0e0, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x70607060706, (0x0, 0x0, 0xf3f3f3f3, 0x0)), (0xe0e0e0e000000000, (0xffffffff, 0xffffffff, 0xaaaaaaaa, 0x0)), (0x707070700000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x2c2c2c2c2c2c, (0xffffffff, 0x0, 0xffffffff, 0x0)), (0x515151515151, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c00000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0x717171717171, (0x0, 0x0, 0xffffffff, 0x0)), (0x5151515100000000, (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), (0xc0c0000000000000, (0x0, 0x0, 0x33333333, 0x0)), (0x2c2c2c2c, (0x0, 0x0, 0x77777777, 0x33333333)), (0x706000000000000, (0x0, 0x0, 0xffffffff, 0x0)), (0x2020202, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0xc0c0c0c0c0c0, (0xffffffff, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa))]
+
+private def cov_s28_w3_row (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)
+
+private theorem cov_s28_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_s28_w3_specs j = cov_s28_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_s28_w3_specs j == cov_s28_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_s28_w3_pc (_ : Nat) : Nat × Nat × Nat × Nat :=
+  (32, 32, 32, 32)
+
+private theorem cov_s28_w3 : bsEvalW1 bts_set28Twins 0x344 0 64 (0, 0, 0) = (2048, 2048, 4096) := by
+  have hsp : bsMatchesSpecs bts_set28Twins 1 0x344 cov_s28_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_s28_w3_row j).1, pc32 (cov_s28_w3_row j).2.1, pc32 (cov_s28_w3_row j).2.2.1, pc32 (cov_s28_w3_row j).2.2.2) = cov_s28_w3_pc j := by
+    intro j _
+    unfold cov_s28_w3_row cov_s28_w3_pc
+    rfl
+  rw [bsEvalW1_eq_pcRow bts_set28Twins 0x344 cov_s28_w3_specs cov_s28_w3_row hsp cov_s28_w3_row_ok,
+      pcEvalW1_eq_fast cov_s28_w3_row cov_s28_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_s28_w3_pc 0 0 16 (0, 0, 0) = (512, 512, 1024) from rfl]
+  rw [show fastEvalW1 cov_s28_w3_pc 0 16 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
+  rw [show fastEvalW1 cov_s28_w3_pc 0 32 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
+  exact (show fastEvalW1 cov_s28_w3_pc 0 48 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
 
 private theorem cover_set28Twins_eq : coverStatsOfTwins (set28Twins.map mkTwinData) = (8192, 8192, 16384) := by
   have hzip : All2 twinMatches (set28Twins.map mkTwinData) bts_set28Twins := by
@@ -5770,31 +6632,7 @@ private theorem cover_set28Twins_eq : coverStatsOfTwins (set28Twins.map mkTwinDa
     exact All2.cons tm_359db3a9 (All2.cons tm_35ddb3a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3147 (All2.cons tm_361e313b (All2.cons tm_361e3131 (All2.cons tm_251dabb9 (All2.cons tm_33de31a7 (All2.cons tm_341e29a7 (All2.cons tm_345e31ab (All2.cons tm_271db1a5 (All2.cons tm_34ddb1a5 (All2.cons tm_131e31ab (All2.cons tm_265dada5 (All2.cons tm_24ddad9b (All2.cons tm_26ddb1a9 (All2.cons tm_34ddb1a8 (All2.cons tm_24ddada9 (All2.cons tm_341e31a7 (All2.cons tm_24ddada8 (All2.cons tm_2a1dacc1 (All2.cons tm_311e3339 (All2.cons tm_341e2aab (All2.cons tm_35f5b3bd (All2.cons tm_345e31a1 (All2.nil)))))))))))))))))))))))))
   rw [coverStats_eq_bs _ bts_set28Twins hzip (by unfold set28Twins tw3Distinct twinExtra22; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_set28Twins 0xc4 0 64 (0,0,0) = (2048, 2048, 4096) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set28Twins 0xc4 0 16 (0,0,0) = (512, 512, 1024) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0xc4 (0+16) 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0xc4 (0+16+16) 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
-    exact (show bsEvalW1 bts_set28Twins 0xc4 (0+16+16+16) 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
-  have hw1 : bsEvalW1 bts_set28Twins 0x144 0 64 (0,0,0) = (2048, 2048, 4096) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set28Twins 0x144 0 16 (0,0,0) = (512, 512, 1024) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x144 (0+16) 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x144 (0+16+16) 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
-    exact (show bsEvalW1 bts_set28Twins 0x144 (0+16+16+16) 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
-  have hw2 : bsEvalW1 bts_set28Twins 0x2c4 0 64 (0,0,0) = (2048, 2048, 4096) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set28Twins 0x2c4 0 16 (0,0,0) = (512, 512, 1024) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x2c4 (0+16) 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x2c4 (0+16+16) 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
-    exact (show bsEvalW1 bts_set28Twins 0x2c4 (0+16+16+16) 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
-  have hw3 : bsEvalW1 bts_set28Twins 0x344 0 64 (0,0,0) = (2048, 2048, 4096) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_set28Twins 0x344 0 16 (0,0,0) = (512, 512, 1024) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x344 (0+16) 16 (512, 512, 1024) = (1024, 1024, 2048) from rfl]
-    rw [show bsEvalW1 bts_set28Twins 0x344 (0+16+16) 16 (1024, 1024, 2048) = (1536, 1536, 3072) from rfl]
-    exact (show bsEvalW1 bts_set28Twins 0x344 (0+16+16+16) 16 (1536, 1536, 3072) = (2048, 2048, 4096) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_s28_w0, cov_s28_w1, cov_s28_w2, cov_s28_w3]; rfl
 
 theorem constructive_cover_N24_and_full100pct_N28 :
     let s24 := coverStatsOfTwins (set24Twins.map mkTwinData)
@@ -5807,37 +6645,164 @@ theorem constructive_cover_N24_and_full100pct_N28 :
 
 private def bts_top12Twins : List BsTwin := [bt_361e33a9, bt_361db3a9, bt_361e3399, bt_351e33a9, bt_361db399, bt_351db3a9, bt_361e31a9, bt_361db1a9, bt_361e33a7, bt_361db3a7, bt_35de33a9, bt_359e33a9]
 
+private def cov_t12_w0_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff))]
+
+private def cov_t12_w0_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0x0, 0x0, 0x0, 0x0))
+
+private theorem cov_t12_w0_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_t12_w0_specs j = cov_t12_w0_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_t12_w0_specs j == cov_t12_w0_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_t12_w0_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (16, 32, 16, 32) else ((0, 0, 0, 0))
+
+private theorem cov_t12_w0 : bsEvalW1 bts_top12Twins 0xc4 0 64 (0, 0, 0) = (864, 864, 1152) := by
+  have hsp : bsMatchesSpecs bts_top12Twins 0 0xc4 cov_t12_w0_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_t12_w0_row j).1, pc32 (cov_t12_w0_row j).2.1, pc32 (cov_t12_w0_row j).2.2.1, pc32 (cov_t12_w0_row j).2.2.2) = cov_t12_w0_pc j := by
+    intro j _
+    unfold cov_t12_w0_row cov_t12_w0_pc
+    by_cases h0 : (0x2c2c7d7d7d7d : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_top12Twins 0xc4 cov_t12_w0_specs cov_t12_w0_row hsp cov_t12_w0_row_ok,
+      pcEvalW1_eq_fast cov_t12_w0_row cov_t12_w0_pc 0xc4 hpc,
+      show bitOf 0xc4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_t12_w0_pc 1 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_t12_w0_pc 1 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_t12_w0_pc 1 32 16 (768, 768, 768) = (864, 864, 1152) from rfl]
+  exact (show fastEvalW1 cov_t12_w0_pc 1 48 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
+
+private def cov_t12_w1_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0x0, 0x0)), (0x2c2c2c2c, (0x44444444, 0x55555555, 0xcccccccc, 0xffffffff))]
+
+private def cov_t12_w1_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0x0, 0x0, 0x0, 0x0))
+
+private theorem cov_t12_w1_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_t12_w1_specs j = cov_t12_w1_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_t12_w1_specs j == cov_t12_w1_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_t12_w1_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (16, 32, 16, 32) else ((0, 0, 0, 0))
+
+private theorem cov_t12_w1 : bsEvalW1 bts_top12Twins 0x144 0 64 (0, 0, 0) = (864, 864, 1152) := by
+  have hsp : bsMatchesSpecs bts_top12Twins 0 0x144 cov_t12_w1_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_t12_w1_row j).1, pc32 (cov_t12_w1_row j).2.1, pc32 (cov_t12_w1_row j).2.2.1, pc32 (cov_t12_w1_row j).2.2.2) = cov_t12_w1_pc j := by
+    intro j _
+    unfold cov_t12_w1_row cov_t12_w1_pc
+    by_cases h0 : (0x2c2c7d7d7d7d : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_top12Twins 0x144 cov_t12_w1_specs cov_t12_w1_row hsp cov_t12_w1_row_ok,
+      pcEvalW1_eq_fast cov_t12_w1_row cov_t12_w1_pc 0x144 hpc,
+      show bitOf 0x144 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_t12_w1_pc 0 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_t12_w1_pc 0 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_t12_w1_pc 0 32 16 (768, 768, 768) = (864, 864, 1152) from rfl]
+  exact (show fastEvalW1 cov_t12_w1_pc 0 48 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
+
+private def cov_t12_w2_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x71717171, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x88888888, 0xaaaaaaaa, 0x88888888, 0xaaaaaaaa))]
+
+private def cov_t12_w2_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0x0, 0x0, 0x0, 0x0))
+
+private theorem cov_t12_w2_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_t12_w2_specs j = cov_t12_w2_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_t12_w2_specs j == cov_t12_w2_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_t12_w2_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c7d7d7d7d : Nat).testBit j then (16, 32, 16, 32) else ((0, 0, 0, 0))
+
+private theorem cov_t12_w2 : bsEvalW1 bts_top12Twins 0x2c4 0 64 (0, 0, 0) = (864, 864, 1152) := by
+  have hsp : bsMatchesSpecs bts_top12Twins 1 0x2c4 cov_t12_w2_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_t12_w2_row j).1, pc32 (cov_t12_w2_row j).2.1, pc32 (cov_t12_w2_row j).2.2.1, pc32 (cov_t12_w2_row j).2.2.2) = cov_t12_w2_pc j := by
+    intro j _
+    unfold cov_t12_w2_row cov_t12_w2_pc
+    by_cases h0 : (0x2c2c7d7d7d7d : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      rfl
+  rw [bsEvalW1_eq_pcRow bts_top12Twins 0x2c4 cov_t12_w2_specs cov_t12_w2_row hsp cov_t12_w2_row_ok,
+      pcEvalW1_eq_fast cov_t12_w2_row cov_t12_w2_pc 0x2c4 hpc,
+      show bitOf 0x2c4 7 = 1 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_t12_w2_pc 1 0 16 (0, 0, 0) = (384, 384, 384) from rfl]
+  rw [show fastEvalW1 cov_t12_w2_pc 1 16 16 (384, 384, 384) = (768, 768, 768) from rfl]
+  rw [show fastEvalW1 cov_t12_w2_pc 1 32 16 (768, 768, 768) = (864, 864, 1152) from rfl]
+  exact (show fastEvalW1 cov_t12_w2_pc 1 48 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
+
+private def cov_t12_w3_specs : List (Nat × (Nat × Nat × Nat × Nat)) :=
+  [(0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c2c2c, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x71717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x71717171, (0x0, 0x0, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff)), (0x2c2c2c2c, (0x0, 0x0, 0x88888888, 0xaaaaaaaa))]
+
+private def cov_t12_w3_row (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c51515151 : Nat).testBit j then (0x0, 0x0, 0xcccccccc, 0xffffffff) else (if (0x2c2c2c2c : Nat).testBit j then (0xcccccccc, 0xffffffff, 0xcccccccc, 0xffffffff) else ((0x0, 0x0, 0x0, 0x0)))
+
+private theorem cov_t12_w3_row_ok : ∀ j, j < 64 →
+    specEvalRow cov_t12_w3_specs j = cov_t12_w3_row j := by
+  intro j hj
+  have hchk : (List.range' 0 64).all (fun j => specEvalRow cov_t12_w3_specs j == cov_t12_w3_row j) = true := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.all_append, Bool.and_eq_true]
+    exact ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩⟩
+  exact eq_of_beq ((List.all_eq_true.1 hchk) j (by simp [List.mem_range']; omega))
+
+private def cov_t12_w3_pc (j : Nat) : Nat × Nat × Nat × Nat :=
+  if (0x2c2c51515151 : Nat).testBit j then (0, 0, 16, 32) else (if (0x2c2c2c2c : Nat).testBit j then (16, 32, 16, 32) else ((0, 0, 0, 0)))
+
+private theorem cov_t12_w3 : bsEvalW1 bts_top12Twins 0x344 0 64 (0, 0, 0) = (672, 576, 768) := by
+  have hsp : bsMatchesSpecs bts_top12Twins 1 0x344 cov_t12_w3_specs = true := by decide
+  have hpc : ∀ j, j < 64 → (pc32 (cov_t12_w3_row j).1, pc32 (cov_t12_w3_row j).2.1, pc32 (cov_t12_w3_row j).2.2.1, pc32 (cov_t12_w3_row j).2.2.2) = cov_t12_w3_pc j := by
+    intro j _
+    unfold cov_t12_w3_row cov_t12_w3_pc
+    by_cases h0 : (0x2c2c51515151 : Nat).testBit j = true
+    · simp only [h0, ↓reduceIte]; rfl
+    · simp only [Bool.eq_false_iff.mpr h0, Bool.false_eq_true, ↓reduceIte]
+      by_cases h1 : (0x2c2c2c2c : Nat).testBit j = true
+      · simp only [h1, ↓reduceIte]; rfl
+      · simp only [Bool.eq_false_iff.mpr h1, Bool.false_eq_true, ↓reduceIte]
+        rfl
+  rw [bsEvalW1_eq_pcRow bts_top12Twins 0x344 cov_t12_w3_specs cov_t12_w3_row hsp cov_t12_w3_row_ok,
+      pcEvalW1_eq_fast cov_t12_w3_row cov_t12_w3_pc 0x344 hpc,
+      show bitOf 0x344 7 = 0 from rfl]
+  rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, fastEvalW1_add, fastEvalW1_add, fastEvalW1_add]
+  rw [show fastEvalW1 cov_t12_w3_pc 0 0 16 (0, 0, 0) = (320, 256, 288) from rfl]
+  rw [show fastEvalW1 cov_t12_w3_pc 0 16 16 (320, 256, 288) = (640, 512, 576) from rfl]
+  rw [show fastEvalW1 cov_t12_w3_pc 0 32 16 (640, 512, 576) = (672, 576, 768) from rfl]
+  exact (show fastEvalW1 cov_t12_w3_pc 0 48 16 (672, 576, 768) = (672, 576, 768) from rfl)
+
 private theorem cover_top12Twins_eq : coverStatsOfTwins (top12Twins.map mkTwinData) = (3264, 3168, 4224) := by
   have hzip : All2 twinMatches (top12Twins.map mkTwinData) bts_top12Twins := by
     unfold top12Twins bts_top12Twins; simp only [List.map_cons, List.map_nil]
     exact All2.cons tm_361e33a9 (All2.cons tm_361db3a9 (All2.cons tm_361e3399 (All2.cons tm_351e33a9 (All2.cons tm_361db399 (All2.cons tm_351db3a9 (All2.cons tm_361e31a9 (All2.cons tm_361db1a9 (All2.cons tm_361e33a7 (All2.cons tm_361db3a7 (All2.cons tm_35de33a9 (All2.cons tm_359e33a9 (All2.nil))))))))))))
   rw [coverStats_eq_bs _ bts_top12Twins hzip (by unfold top12Twins; simp)]
   unfold bsCoverStats
-  have hw0 : bsEvalW1 bts_top12Twins 0xc4 0 64 (0,0,0) = (864, 864, 1152) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_top12Twins 0xc4 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0xc4 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0xc4 (0+16+16) 16 (768, 768, 768) = (864, 864, 1152) from rfl]
-    exact (show bsEvalW1 bts_top12Twins 0xc4 (0+16+16+16) 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
-  have hw1 : bsEvalW1 bts_top12Twins 0x144 0 64 (0,0,0) = (864, 864, 1152) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_top12Twins 0x144 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x144 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x144 (0+16+16) 16 (768, 768, 768) = (864, 864, 1152) from rfl]
-    exact (show bsEvalW1 bts_top12Twins 0x144 (0+16+16+16) 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
-  have hw2 : bsEvalW1 bts_top12Twins 0x2c4 0 64 (0,0,0) = (864, 864, 1152) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_top12Twins 0x2c4 0 16 (0,0,0) = (384, 384, 384) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x2c4 (0+16) 16 (384, 384, 384) = (768, 768, 768) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x2c4 (0+16+16) 16 (768, 768, 768) = (864, 864, 1152) from rfl]
-    exact (show bsEvalW1 bts_top12Twins 0x2c4 (0+16+16+16) 16 (864, 864, 1152) = (864, 864, 1152) from rfl)
-  have hw3 : bsEvalW1 bts_top12Twins 0x344 0 64 (0,0,0) = (672, 576, 768) := by
-    rw [show (64:Nat) = 16 + (16 + (16 + 16)) from rfl, bsEvalW1_add, bsEvalW1_add, bsEvalW1_add]
-    rw [show bsEvalW1 bts_top12Twins 0x344 0 16 (0,0,0) = (320, 256, 288) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x344 (0+16) 16 (320, 256, 288) = (640, 512, 576) from rfl]
-    rw [show bsEvalW1 bts_top12Twins 0x344 (0+16+16) 16 (640, 512, 576) = (672, 576, 768) from rfl]
-    exact (show bsEvalW1 bts_top12Twins 0x344 (0+16+16+16) 16 (672, 576, 768) = (672, 576, 768) from rfl)
-  dsimp only; rw [hw0, hw1, hw2, hw3]; rfl
+  dsimp only; rw [cov_t12_w0, cov_t12_w1, cov_t12_w2, cov_t12_w3]; rfl
 
 theorem top12_item_cover_exact :
     let st := coverStatsOfTwins (top12Twins.map mkTwinData)
