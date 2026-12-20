@@ -1377,6 +1377,61 @@ def tw6Plus6HTwins : List Nat :=
 
 def set12AllTwins : List Nat := tw6Lo30 ++ twinExtra22.take 6
 
+private theorem sumV4_w2_init_ok (s : Nat) (init : Nat × Nat × Nat × Nat)
+    (hs : s < 4)
+    (hinit : init = match s with
+      | 0 => (spreadOne 5 9, 0, 0, 0)
+      | 1 => (0, spreadOne 5 9, 0, 0)
+      | 2 => (0, 0, spreadOne 5 9, 0)
+      | _ => (0, 0, 0, spreadOne 5 9))
+    (k : Nat) (hk : k < 32) :
+    v4OfNat4 9 init k = v4AddAt v4Zero s 1 ∧
+    laneVal 9 init.1 k + laneVal 9 init.2.1 k + laneVal 9 init.2.2.1 k + laneVal 9 init.2.2.2 k ≤ 1 := by
+  have hs1 : laneVal 9 (spreadOne 5 9) k = 1 := spreadOne_laneVal 5 9 k (by omega) hk
+  have hz1 : laneVal 9 0 k = 0 := by simp only [laneVal, Nat.zero_shiftRight, Nat.zero_mod]
+  subst hinit
+  match s, hs with
+  | 0, _ => simp only [v4OfNat4, v4AddAt, v4Zero, hs1, hz1]; exact ⟨trivial, by omega⟩
+  | 1, _ => simp only [v4OfNat4, v4AddAt, v4Zero, hs1, hz1]; exact ⟨trivial, by omega⟩
+  | 2, _ => simp only [v4OfNat4, v4AddAt, v4Zero, hs1, hz1]; exact ⟨trivial, by omega⟩
+  | 3, _ => simp only [v4OfNat4, v4AddAt, v4Zero, hs1, hz1]; exact ⟨trivial, by omega⟩
+  | n + 4, h => omega
+
+private theorem sumV4_w2_run_slot (ba22 f22 : Nat) (lst : List Nat)
+    (a4s a3s c6s e8s e7s : List Nat) (init r : Nat × Nat × Nat × Nat) (s : Nat) (hs : s < 4)
+    (hinit : init = match s with
+      | 0 => (spreadOne 5 9, 0, 0, 0)
+      | 1 => (0, spreadOne 5 9, 0, 0)
+      | 2 => (0, 0, spreadOne 5 9, 0)
+      | _ => (0, 0, 0, spreadOne 5 9))
+    (hpl : ∀ j, j < 32 → ∀ k, k < 8 → let (a3, e7, c6) := chunk2Triple (lst.getD j 0) ba22;
+      bNat ((a4s.getD k 0).testBit j) = bitOf 0x358 k ∧ bNat ((a3s.getD k 0).testBit j) = bitOf a3 k ∧
+      bNat ((c6s.getD k 0).testBit j) = bitOf c6 k ∧ bNat ((e8s.getD k 0).testBit j) = bitOf 0x34a k ∧
+      bNat ((e7s.getD k 0).testBit j) = bitOf e7 k)
+    (hlen_p : a4s.length = 8 ∧ a3s.length = 8 ∧ c6s.length = 8 ∧ e8s.length = 8 ∧ e7s.length = 8)
+    (hr : bsCntRun M32 9 5 0 a4s a3s c6s e8s e7s f22 init = r) :
+    ∀ j, j < 32 →
+      v4Sum (nfaCountBits 8 0 0x358 (chunk2Triple (lst.getD j 0) ba22).1
+        (chunk2Triple (lst.getD j 0) ba22).2.2 0x34a (chunk2Triple (lst.getD j 0) ba22).2.1 f22 (v4AddAt v4Zero s 1)) =
+      laneVal 9 r.1 j + laneVal 9 r.2.1 j + laneVal 9 r.2.2.1 j + laneVal 9 r.2.2.2 j := by
+  intro j hj
+  have h := bsCntRun_laneVal M32 9 5 8 0 0x358
+    (chunk2Triple (lst.getD j 0) ba22).1 (chunk2Triple (lst.getD j 0) ba22).2.2
+    0x34a (chunk2Triple (lst.getD j 0) ba22).2.1 f22
+    a4s a3s c6s e8s e7s init j 1
+    (by decide) hj
+    (fun k hk => M32_bit k (Nat.lt_of_le_of_lt hk hj))
+    (by decide)
+    (fun k hk => (sumV4_w2_init_ok s init hs hinit k (Nat.lt_of_le_of_lt hk hj)).2)
+    hlen_p
+    (fun idx hidx => by
+      have hp := hpl j hj idx hidx
+      rw [Nat.zero_add]
+      exact hp)
+  rw [hr, (sumV4_w2_init_ok s init hs hinit j hj).1] at h
+  rw [← h]
+  rfl
+
 private theorem sumV4_w2_eq (ba22 _b25 _b22 f22 : Nat) (lst : List Nat)
     (a4s a3s c6s e8s e7s : List Nat) (r0 r1 r2 r3 : Nat × Nat × Nat × Nat)
     (hpl : ∀ j, j < 32 → ∀ k, k < 8 → let (a3, e7, c6) := chunk2Triple (lst.getD j 0) ba22;
@@ -1396,39 +1451,42 @@ private theorem sumV4_w2_eq (ba22 _b25 _b22 f22 : Nat) (lst : List Nat)
      (List.range' 0 32).foldl (fun a j => a + (laneVal 9 r2.1 j + laneVal 9 r2.2.1 j + laneVal 9 r2.2.2.1 j + laneVal 9 r2.2.2.2 j)) 0,
      (List.range' 0 32).foldl (fun a j => a + (laneVal 9 r3.1 j + laneVal 9 r3.2.1 j + laneVal 9 r3.2.2.1 j + laneVal 9 r3.2.2.2 j)) 0) := by
   have hlst_map : lst = (List.range' 0 32).map (fun j => lst.getD j 0) := by
-    apply List.ext_getElem; · simp [hlst]
-    · intro i hi1 hi2; simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi1]
-  have hrun : ∀ (init : Nat × Nat × Nat × Nat) (r : Nat × Nat × Nat × Nat) (s : Nat),
-      bsCntRun M32 9 5 0 a4s a3s c6s e8s e7s f22 init = r →
-      (∀ j, j < 32 → v4OfNat4 9 init j = v4AddAt v4Zero s 1) →
-      (∀ j, j < 32 → laneVal 9 init.1 j + laneVal 9 init.2.1 j + laneVal 9 init.2.2.1 j + laneVal 9 init.2.2.2 j ≤ 1) →
-      ∀ j, j < 32 → v4Sum (nfaCountBits 8 0 0x358 (chunk2Triple (lst.getD j 0) ba22).1 (chunk2Triple (lst.getD j 0) ba22).2.2 0x34a (chunk2Triple (lst.getD j 0) ba22).2.1 f22 (v4AddAt v4Zero s 1)) =
-        laneVal 9 r.1 j + laneVal 9 r.2.1 j + laneVal 9 r.2.2.1 j + laneVal 9 r.2.2.2 j := fun init r s hr hi hv j hj => by
-    have h := bsCntRun_laneVal M32 9 5 8 0 0x358 _ _ 0x34a _ f22 a4s a3s c6s e8s e7s init j 1 (by omega) (by omega)
-      (fun k hk => M32_bit k (by omega)) (by omega) (fun k hk => hv k (by omega)) hlen_p (fun idx hidx => by simpa using hpl j hj idx hidx)
-    rw [hr, hi j hj] at h; simp only [List.getD_eq_getElem?_getD] at h ⊢; rw [← h]; rfl
+    apply List.ext_getElem
+    · simp only [List.length_map, List.length_range', hlst]
+    · intro i hi1 hi2
+      simp only [List.getElem_map, List.getElem_range', Nat.zero_add, Nat.one_mul,
+                 List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi1, Option.getD_some]
+  have h0 := sumV4_w2_run_slot ba22 f22 lst a4s a3s c6s e8s e7s _ r0 0 (by decide) rfl hpl hlen_p hr0
+  have h1 := sumV4_w2_run_slot ba22 f22 lst a4s a3s c6s e8s e7s _ r1 1 (by decide) rfl hpl hlen_p hr1
+  have h2 := sumV4_w2_run_slot ba22 f22 lst a4s a3s c6s e8s e7s _ r2 2 (by decide) rfl hpl hlen_p hr2
+  have h3 := sumV4_w2_run_slot ba22 f22 lst a4s a3s c6s e8s e7s _ r3 3 (by decide) rfl hpl hlen_p hr3
+  have hdiv : (f22 * 2^22) / 2^22 = f22 := Nat.mul_div_cancel f22 (by decide : 0 < 2^22)
   have hc : ∀ j, j < 32 → nfaCountChunk2_8 (f22 * 2^22) (lst.getD j 0) ba22 =
       (laneVal 9 r0.1 j + laneVal 9 r0.2.1 j + laneVal 9 r0.2.2.1 j + laneVal 9 r0.2.2.2 j,
        laneVal 9 r1.1 j + laneVal 9 r1.2.1 j + laneVal 9 r1.2.2.1 j + laneVal 9 r1.2.2.2 j,
        laneVal 9 r2.1 j + laneVal 9 r2.2.1 j + laneVal 9 r2.2.2.1 j + laneVal 9 r2.2.2.2 j,
-       laneVal 9 r3.1 j + laneVal 9 r3.2.1 j + laneVal 9 r3.2.2.1 j + laneVal 9 r3.2.2.2 j) := fun j hj => by
-    unfold nfaCountChunk2_8; simp only [Nat.mul_div_cancel _ (by omega : 0 < 2^22)]
-    have hs1 : ∀ k, k < 32 → laneVal 9 (spreadOne 5 9) k = 1 := fun k hk => spreadOne_laneVal 5 9 k (by omega) (by omega)
-    have hz1 : ∀ k, laneVal 9 0 k = 0 := fun k => by simp [laneVal]
-    exact Prod.ext (hrun _ _ 0 hr0 (fun k hk => by simp [v4OfNat4, v4AddAt, v4Zero, hs1 k hk, hz1 k]) (fun k hk => by simp [hs1 k hk, hz1 k]) j hj)
-      (Prod.ext (hrun _ _ 1 hr1 (fun k hk => by simp [v4OfNat4, v4AddAt, v4Zero, hs1 k hk, hz1 k]) (fun k hk => by simp [hs1 k hk, hz1 k]) j hj)
-        (Prod.ext (hrun _ _ 2 hr2 (fun k hk => by simp [v4OfNat4, v4AddAt, v4Zero, hs1 k hk, hz1 k]) (fun k hk => by simp [hs1 k hk, hz1 k]) j hj)
-                  (hrun _ _ 3 hr3 (fun k hk => by simp [v4OfNat4, v4AddAt, v4Zero, hs1 k hk, hz1 k]) (fun k hk => by simp [hs1 k hk, hz1 k]) j hj)))
-  conv => lhs; rw [hlst_map, List.foldl_map]
+       laneVal 9 r3.1 j + laneVal 9 r3.2.1 j + laneVal 9 r3.2.2.1 j + laneVal 9 r3.2.2.2 j) := by
+    intro j hj
+    unfold nfaCountChunk2_8
+    rw [hdiv]
+    exact Prod.ext (h0 j hj) (Prod.ext (h1 j hj) (Prod.ext (h2 j hj) (h3 j hj)))
+  rw [hlst_map, List.foldl_map]
   have hgen : ∀ (l : List Nat) (acc : Vec4), (∀ j ∈ l, j < 32) →
       l.foldl (fun a j => v4Add a (nfaCountChunk2_8 (f22 * 2^22) (lst.getD j 0) ba22)) acc =
       (l.foldl (fun a j => a + (laneVal 9 r0.1 j + laneVal 9 r0.2.1 j + laneVal 9 r0.2.2.1 j + laneVal 9 r0.2.2.2 j)) acc.1,
        l.foldl (fun a j => a + (laneVal 9 r1.1 j + laneVal 9 r1.2.1 j + laneVal 9 r1.2.2.1 j + laneVal 9 r1.2.2.2 j)) acc.2.1,
        l.foldl (fun a j => a + (laneVal 9 r2.1 j + laneVal 9 r2.2.1 j + laneVal 9 r2.2.2.1 j + laneVal 9 r2.2.2.2 j)) acc.2.2.1,
        l.foldl (fun a j => a + (laneVal 9 r3.1 j + laneVal 9 r3.2.1 j + laneVal 9 r3.2.2.1 j + laneVal 9 r3.2.2.2 j)) acc.2.2.2) := by
-    intro l; induction l with | nil => intro acc _; rfl | cons j js ih =>
-      intro acc hl; simp only [List.foldl_cons, hc j (hl j (by simp))]; exact ih _ (fun x hx => hl x (by simp [hx]))
-  exact hgen (List.range' 0 32) v4Zero (fun x hx => by simp [List.mem_range'] at hx; omega)
+    intro l
+    induction l with
+    | nil => intro acc _; rfl
+    | cons j js ih =>
+      intro acc hl
+      simp only [List.foldl_cons, hc j (hl j List.mem_cons_self)]
+      exact ih _ (fun x hx => hl x (List.mem_cons_of_mem j hx))
+  exact hgen (List.range' 0 32) v4Zero (fun x hx => by
+    simp only [List.mem_range', Nat.one_mul, Nat.zero_add] at hx
+    omega)
 
 private def w0Idx_000 : List Nat := []
 
