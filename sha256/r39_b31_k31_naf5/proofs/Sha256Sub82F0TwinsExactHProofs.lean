@@ -1468,8 +1468,14 @@ private theorem sumV4_w2_eq (ba22 _b25 _b22 f22 : Nat) (lst : List Nat)
        laneVal 9 r3.1 j + laneVal 9 r3.2.1 j + laneVal 9 r3.2.2.1 j + laneVal 9 r3.2.2.2 j) := by
     intro j hj
     unfold nfaCountChunk2_8
+    rcases hct : chunk2Triple (lst.getD j 0) ba22 with ⟨a3_2, e7_2, c6_2⟩
+    dsimp only
     rw [hdiv]
-    exact Prod.ext (h0 j hj) (Prod.ext (h1 j hj) (Prod.ext (h2 j hj) (h3 j hj)))
+    have h0' := h0 j hj; rw [hct] at h0'; dsimp only at h0'
+    have h1' := h1 j hj; rw [hct] at h1'; dsimp only at h1'
+    have h2' := h2 j hj; rw [hct] at h2'; dsimp only at h2'
+    have h3' := h3 j hj; rw [hct] at h3'; dsimp only at h3'
+    exact Prod.ext h0' (Prod.ext h1' (Prod.ext h2' h3'))
   rw [hlst_map, List.foldl_map]
   have hgen : ∀ (l : List Nat) (acc : Vec4), (∀ j ∈ l, j < 32) →
       l.foldl (fun a j => v4Add a (nfaCountChunk2_8 (f22 * 2^22) (lst.getD j 0) ba22)) acc =
