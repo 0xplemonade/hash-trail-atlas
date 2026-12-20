@@ -110,7 +110,7 @@ See **[`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md)** for our compl
 | Asset | Description |
 |---|---|
 | [`SUB80_FAMILIES_AND_PLAN.md`](SUB80_FAMILIES_AND_PLAN.md) | Full family catalog (`190324_W12_E18Z`, `K_31-NAF5+2`, `b=31` H-Flip, `K_31-CH18-V5` `2^{-62.77}`, `Z2BIT` `2^{-54.37}..2^{-60.37}`, `b=29 +H29`, `K_30-NAF6`, 40R `Z1819` portability), proven traps, and 4-track open plan |
-| [`proofs/`](proofs/) | 43 standalone Lean modules. [The proof inventory](SUB80_FAMILIES_AND_PLAN.md#2-research-families-and-lean-proof-inventory) explains what the source checks and Lean run each establish. |
+| [`proofs/`](proofs/) | 44 standalone Lean modules. [The proof inventory](SUB80_FAMILIES_AND_PLAN.md#2-research-families-and-lean-proof-inventory) explains what the source checks and Lean run each establish. |
 | [`../r40/proofs/`](../r40/proofs/) | **5 additional pure-kernel Lean 4 modules** (`Sha256R40QuotientAndObstructions`, `Wild4_R40_K29_Z1819`, `Sha256R40Z1619AndFreeW12Laws`, `Wild5_ClassZ_S7_R40`, `Wild8_W16DichotomyAndBlock2Bijection`) |
 | [`build_r39_hflip_and_b29_q4bp.py`](build_r39_hflip_and_b29_q4bp.py) | Standalone compact constant-folded + column-canceling Quotient-4BP+QS CNF emitter for `b=31` H-Flip (`4` targets, `~13.9k` vars, DRAT-verified w/ Wave-12 `QS`) and `b=29 +H29` (`~13.5k` vars) |
 | [`specs/`](specs/) | `6` GPU-DPLL / VRAM-beam `.spec` files (`b31` H-Flip `hwE15=1`/`01094801`/`01094841`/`010a4801`, `b29` `K29-NAF5`, `b30` `K30-NAF6`) |
