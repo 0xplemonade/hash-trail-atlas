@@ -726,6 +726,31 @@ theorem dw27_zero_iff_ds0_w12_eq_neg_dw11 (wL wR : Nat → BitVec 32)
   · intro h
     rw [h, BitVec.add_comm, bv_add_neg_cancel]
 
+private theorem ofNat32_toNat (n : Nat) (h : n < 4294967296) :
+    (BitVec.ofNat 32 n).toNat = n := by
+  rw [BitVec.toNat_ofNat, pow2_32, Nat.mod_eq_of_lt h]
+
+private theorem bits9_mask_toNat : BITS9_MASK.toNat = 0x14044aa8 :=
+  ofNat32_toNat 0x14044aa8 (by
+    rw [show (4294967296 : Nat) = 0x14044aa8 + 3959141720 from rfl]
+    exact Nat.lt_add_of_pos_right (Nat.succ_pos 3959141719))
+
+private theorem neg_dw11_kat_toNat : NEG_DW11_KAT.toNat = 0x14043558 :=
+  ofNat32_toNat 0x14043558 (by
+    rw [show (4294967296 : Nat) = 0x14043558 + 3959147176 from rfl]
+    exact Nat.lt_add_of_pos_right (Nat.succ_pos 3959147175))
+
+private theorem req_bits9_kat_toNat : REQ_BITS9_KAT.toNat = 0x00000aa8 :=
+  ofNat32_toNat 0x00000aa8 (by
+    rw [show (4294967296 : Nat) = 0x00000aa8 + 4294964568 from rfl]
+    exact Nat.lt_add_of_pos_right (Nat.succ_pos 4294964567))
+
+private theorem bits9_eq_neg_dw11_add_two_req :
+    BITS9_MASK = NEG_DW11_KAT + (REQ_BITS9_KAT + REQ_BITS9_KAT) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_add, BitVec.toNat_add, bits9_mask_toNat, neg_dw11_kat_toNat, req_bits9_kat_toNat,
+      pow2_32]
+
 /-- Theorem 11: On carry-free `is_zc` words, `s0(w + DW12_BR0) - s0(w) = NEG_DW11_KAT`
 is equivalent to the `BITS9` tap mask `s0(w) &&& BITS9_MASK = REQ_BITS9_KAT` (`0x00000aa8`).
 For carried `W12`, that tap mask can be strictly false even when `ds0(W12) = -dW11` holds. -/
@@ -737,33 +762,31 @@ theorem cf_ds0_eq_neg_dw11_iff_bits9_tap (w : BitVec 32) (hzc : is_zc w = true) 
   have hxor : (w + DW12_BR0) ^^^ w = XW12_CF := (is_zc_iff_cf_xor w).mpr hbits
   have hwr : w + DW12_BR0 = w ^^^ XW12_CF := by
     rw [← hxor, BitVec.xor_comm (w + DW12_BR0) w, ← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor]
-  rw [hwr, s0_xor, show s0 XW12_CF = BITS9_MASK by decide,
+  rw [hwr, s0_xor, show s0 XW12_CF = BITS9_MASK from s0_carried_shift_map.2.2.2.1.1,
       bv_xor_sub_eq_mask_sub_two_and (s0 w) BITS9_MASK]
-  have hlt_half : (s0 w &&& BITS9_MASK).toNat < 2147483648 := by
-    have hms : (s0 w &&& BITS9_MASK).msb = false := by
-      rw [BitVec.msb_eq_getLsbD_last]; simp [BITS9_MASK]
-    rw [BitVec.msb_eq_false_iff_two_mul_lt, pow2_32] at hms
-    generalize (s0 w &&& BITS9_MASK).toNat = y at hms ⊢
-    omega
+  have hy_le : (s0 w &&& BITS9_MASK).toNat ≤ 0x14044aa8 := by
+    rw [BitVec.toNat_and, ← bits9_mask_toNat]
+    exact Nat.and_le_right
   constructor
   · intro h
-    have ht := congrArg BitVec.toNat h
-    simp only [BitVec.toNat_sub, BitVec.toNat_add, pow2_32,
-               show BITS9_MASK.toNat = 0x14044aa8 by decide,
-               show NEG_DW11_KAT.toNat = 0x14043558 by decide] at ht
+    generalize (s0 w &&& BITS9_MASK) = yv at hy_le h ⊢
+    rw [bits9_eq_neg_dw11_add_two_req] at h
+    have h1 := congrArg (fun z => z + (yv + yv)) h
+    rw [BitVec.sub_add_cancel] at h1
+    have hdouble : yv + yv = REQ_BITS9_KAT + REQ_BITS9_KAT :=
+      (bv_add_left_cancel (a := NEG_DW11_KAT) h1).symm
+    have ht := congrArg BitVec.toNat hdouble
+    rw [BitVec.toNat_add, BitVec.toNat_add, pow2_32, req_bits9_kat_toNat] at ht
     apply BitVec.eq_of_toNat_eq
-    rw [show REQ_BITS9_KAT.toNat = 0x00000aa8 by decide]
-    generalize (s0 w &&& BITS9_MASK).toNat = y at hlt_half ht ⊢
-    rw [Nat.mod_eq_of_lt (by omega : y + y < 4294967296)] at ht
-    by_cases hle : y + y ≤ 0x14044aa8
-    · rw [show 4294967296 - (y + y) + 0x14044aa8 = 4294967296 + (0x14044aa8 - (y + y)) by omega,
-          Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)] at ht
-      omega
-    · rw [Nat.mod_eq_of_lt (by omega : 4294967296 - (y + y) + 0x14044aa8 < 4294967296)] at ht
-      omega
+    rw [req_bits9_kat_toNat]
+    generalize yv.toNat = y at hy_le ht ⊢
+    rw [Nat.mod_eq_of_lt (by omega : y + y < 4294967296),
+        Nat.mod_eq_of_lt (by
+          rw [show (4294967296 : Nat) = (0x00000aa8 + 0x00000aa8) + 4294961840 from rfl]
+          exact Nat.lt_add_of_pos_right (Nat.succ_pos 4294961839))] at ht
+    omega
   · intro h
-    rw [h]
-    decide
+    rw [h, bits9_eq_neg_dw11_add_two_req, BitVec.add_sub_cancel]
 
 /-- Theorem 12: Exact `E8L[31]` elimination of `M9` (`S1(E8L)[6, 20, 25]`).
 Proves the two `E8L[31]`-free checks at `b = 18` and `b = 26` plus the closing check
