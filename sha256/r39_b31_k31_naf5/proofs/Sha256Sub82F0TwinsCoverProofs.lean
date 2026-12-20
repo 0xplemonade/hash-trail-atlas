@@ -5447,6 +5447,134 @@ private theorem tw6_full32_hmask_eq (w0 w1 : Nat) (acc : Nat × Nat) :
     simp only [m4NonEmpty, m4Empty, Bool.not_false, ↓reduceIte, Bool.or_self]
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]
 
+private theorem tw6_hok0 :
+    w0List.filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) =
+    [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277] := by
+  have hmap : w0List = (List.range' 0 64).map (fun j => w0Lit.getD j 0) := by
+    rw [w0List_eq]; decide
+  have hbit : ∀ j, j < 64 →
+      m4NonEmpty (nfaChunk0 0x3a9 (w0Lit.getD j 0)) = (0x2c2c2c2c : Nat).testBit j := fun j hj => by
+    have h := bsMkC0_bit 0x3a9 j hj
+    rw [show (0x3a9 % 4096 : Nat) = 0x3a9 from rfl, c0Raw_3a9_eq] at h
+    rw [← h]
+    unfold c0Raw_3a9 m4OfNat4 m4NonEmpty
+    simp only [Nat.zero_testBit, Bool.false_or, Bool.or_false, Bool.or_self]
+  have hfilt : ∀ (l : List Nat), (∀ j ∈ l, j < 64) →
+      (l.map (fun j => w0Lit.getD j 0)).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) =
+      (l.filter (fun j => (0x2c2c2c2c : Nat).testBit j)).map (fun j => w0Lit.getD j 0) := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons j js ih =>
+      intro hl
+      have hj := hbit j (hl j List.mem_cons_self)
+      have hjs := ih (fun x hx => hl x (List.mem_cons_of_mem j hx))
+      simp only [List.map_cons, List.filter_cons, hj]
+      cases (0x2c2c2c2c : Nat).testBit j
+      · simp only [Bool.false_eq_true, ↓reduceIte, hjs]
+      · simp only [↓reduceIte, List.map_cons, hjs]
+  rw [hmap, hfilt (List.range' 0 64) (fun x hx => by simp [List.mem_range'] at hx; omega)]
+  have hr : (List.range' 0 64).filter (fun j => (0x2c2c2c2c : Nat).testBit j) =
+      [2, 3, 5, 10, 11, 13, 18, 19, 21, 26, 27, 29] := by
+    rw [show List.range' 0 64 = (List.range' 0 16 ++ List.range' 16 16) ++ (List.range' 32 16 ++ List.range' 48 16) from by
+      rw [show (64:Nat) = 32 + 32 from rfl, range'_split, show (32:Nat) = 16 + 16 from rfl, range'_split, range'_split]]
+    simp only [List.filter_append]
+    rw [show (List.range' 0 16).filter (fun j => (0x2c2c2c2c : Nat).testBit j) = [2, 3, 5, 10, 11, 13] from rfl]
+    rw [show (List.range' 16 16).filter (fun j => (0x2c2c2c2c : Nat).testBit j) = [18, 19, 21, 26, 27, 29] from rfl]
+    rw [show (List.range' 32 16).filter (fun j => (0x2c2c2c2c : Nat).testBit j) = [] from rfl]
+    rw [show (List.range' 48 16).filter (fun j => (0x2c2c2c2c : Nat).testBit j) = [] from rfl]
+    rfl
+  rw [hr]; rfl
+
+private theorem tw6_hw0_j (w0 : Nat)
+    (hw0 : w0 ∈ [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277]) :
+    ∃ j, j < 64 ∧ w0Lit.getD j 0 = w0 ∧ (0x2c2c2c2c : Nat).testBit j = true := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hw0
+  rcases hw0 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact ⟨2, by omega, rfl, rfl⟩
+  · exact ⟨3, by omega, rfl, rfl⟩
+  · exact ⟨5, by omega, rfl, rfl⟩
+  · exact ⟨10, by omega, rfl, rfl⟩
+  · exact ⟨11, by omega, rfl, rfl⟩
+  · exact ⟨13, by omega, rfl, rfl⟩
+  · exact ⟨18, by omega, rfl, rfl⟩
+  · exact ⟨19, by omega, rfl, rfl⟩
+  · exact ⟨21, by omega, rfl, rfl⟩
+  · exact ⟨26, by omega, rfl, rfl⟩
+  · exact ⟨27, by omega, rfl, rfl⟩
+  · exact ⟨29, by omega, rfl, rfl⟩
+
+private theorem tw6_k_c4 :
+    nfaRunBits 10 0 0x142 (chunk1Triple 0xc4 1).1 (chunk1Triple 0xc4 1).2.2.1 0x308 (chunk1Triple 0xc4 1).2.1 0x1db (false, true, true, false) = (false, true, false, true) := rfl
+
+private theorem tw6_k_144 :
+    nfaRunBits 10 0 0x142 (chunk1Triple 0x144 1).1 (chunk1Triple 0x144 1).2.2.1 0x308 (chunk1Triple 0x144 1).2.1 0x1db (false, true, true, false) = (false, false, false, true) := rfl
+
+private theorem tw6_k_2c4 :
+    nfaRunBits 10 0 0x142 (chunk1Triple 0x2c4 1).1 (chunk1Triple 0x2c4 1).2.2.1 0x308 (chunk1Triple 0x2c4 1).2.1 0x1db (false, true, true, false) = (true, false, true, false) := rfl
+
+private theorem tw6_k_344 :
+    nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 0x1db (false, true, true, false) = (false, false, true, false) := rfl
+
+private theorem tw6_full32_hw0_step (w0 : Nat) (acc : Nat × Nat)
+    (hw0 : w0 ∈ [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277]) :
+    w1List.foldl (fun acc1 w1 =>
+      w2List.foldl (fun (cnt, bad27) w2 =>
+        if (tw3Distinct.any fun F =>
+          let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0
+          let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0
+          if !m4NonEmpty m12 then false
+          else
+            let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0
+            let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12
+            if !m4NonEmpty m22 then false
+            else nfaChunk2Full32Ok F w2 ba22 m22) then
+          (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27)
+        else (cnt, bad27)) acc1) acc = (acc.1 + 384, acc.2) := by
+  rcases tw6_hw0_j w0 hw0 with ⟨j, hj, hwj, htb⟩
+  have hm12 : nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0 = (false, true, true, false) := by
+    have h := bsMkC0_bit 0x3a9 j hj
+    unfold nfaChunk0 at h; dsimp only at h
+    rw [show (0x3a9 % 4096 : Nat) = 0x3a9 from rfl, c0Raw_3a9_eq, hwj] at h
+    rw [← h]; unfold c0Raw_3a9 m4OfNat4
+    have ht0 : (0x0 : Nat).testBit j = false := Nat.zero_testBit j
+    have ht1 : (0x2c2c2c2c : Nat).testBit j = true := htb
+    simp only [ht0, ht1]
+  have hbr1 : (chunk0Triple w0).2.2.2 = 1 := by
+    have h := w0_br_ok j hj; rw [hwj] at h
+    have h32 : (0xffffffff : Nat).testBit j = true := by
+      have hlt : j < 32 := by
+        have hpow : (0x2c2c2c2c : Nat) < 2^32 := by
+          rw [show (2^32 : Nat) = 4294967296 from rfl]; omega
+        by_cases hge : j < 32
+        · exact hge
+        · have hbig : (0x2c2c2c2c : Nat) < 2^j := Nat.lt_of_lt_of_le hpow (Nat.pow_le_pow_right (by omega) (by omega))
+          have hfalse := Nat.testBit_lt_two_pow hbig
+          rw [hfalse] at htb; cases htb
+      have hm := Nat.testBit_two_pow_sub_one 32 j
+      simpa only [show (2^32 - 1 : Nat) = 0xffffffff from rfl, hlt, decide_true] using hm
+    rw [h32] at h
+    exact eq_of_beq (by simpa only [bNat, ↓reduceIte] using h.symm)
+  have h10_mod : ∀ a3 c6 e7 F, F % 1024 = 0x1db →
+      nfaRunBits 10 0 0x142 a3 c6 0x308 e7 F (false, true, true, false) =
+      nfaRunBits 10 0 0x142 a3 c6 0x308 e7 0x1db (false, true, true, false) := by
+    intro a3 c6 e7 F hF
+    rw [nfaRunBits_mod_fib 10, nfaRunBits_mod_fib 10 _ _ _ _ _ 0x1db]
+    rw [show (2^10 : Nat) = 1024 from rfl, hF]
+  rw [w1List_eq]; simp only [List.foldl_cons, List.foldl_nil, tw6_full32_hmask_eq]
+  rw [hm12, hbr1]
+  simp only [
+    h10_mod _ _ _ (0x359db3a9 / 2^12) rfl,
+    h10_mod _ _ _ (0x35ddb3a9 / 2^12) rfl,
+    h10_mod _ _ _ (0x361db3a9 / 2^12) rfl,
+    tw6_k_c4, tw6_k_144, tw6_k_2c4, tw6_k_344,
+    show (chunk1Triple 0xc4 1).2.2.2 = 0 from rfl,
+    show (chunk1Triple 0x144 1).2.2.2 = 0 from rfl,
+    show (chunk1Triple 0x2c4 1).2.2.2 = 1 from rfl,
+    show (chunk1Triple 0x344 1).2.2.2 = 1 from rfl,
+    f32_k0_mask, f32_k1_mask, f32_k2_mask, f32_k3_mask, f32_k0_cnt, f32_k0_bad]
+  exact Prod.ext (by omega) (by omega)
+
 theorem tw6_full32_e6e7_and_b27_skew_4608 :
     let ok0 := w0List.filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0))
     let check (w0 w1 w2 : Nat) : Bool :=
@@ -5466,79 +5594,21 @@ theorem tw6_full32_e6e7_and_b27_skew_4608 :
             (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27)
           else (cnt, bad27)) acc1) acc) (0, 0)
     allRes = (4608, 0) := by
-  have hok0 : w0List.filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277] := by
-    rw [w0List_eq, show w0Lit = [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17] ++ [0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117] ++ [0x400, 0x401, 0x402, 0x403, 0x404, 0x405, 0x406, 0x407, 0x410, 0x411, 0x412, 0x413, 0x414, 0x415, 0x416, 0x417] ++ [0x500, 0x501, 0x502, 0x503, 0x504, 0x505, 0x506, 0x507, 0x510, 0x511, 0x512, 0x513, 0x514, 0x515, 0x516, 0x517] from rfl]; simp only [List.filter_append]
-    rw [show ([0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [0x2, 0x3, 0x5, 0x12, 0x13, 0x15] from rfl]; rw [show ([0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [0x102, 0x103, 0x105, 0x112, 0x113, 0x115] from rfl]; rw [show ([0x400, 0x401, 0x402, 0x403, 0x404, 0x405, 0x406, 0x407, 0x410, 0x411, 0x412, 0x413, 0x414, 0x415, 0x416, 0x417]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [] from rfl]; rw [show ([0x500, 0x501, 0x502, 0x503, 0x504, 0x505, 0x506, 0x507, 0x510, 0x511, 0x512, 0x513, 0x514, 0x515, 0x516, 0x517]).filter (fun w0 => m4NonEmpty (nfaChunk0 0x3a9 w0)) = [] from rfl]
-    rfl
-  have hw0_step : ∀ (w0 : Nat) (acc : Nat × Nat),
-      w0 ∈ [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277] →
-      w1List.foldl (fun acc1 w1 =>
-        w2List.foldl (fun (cnt, bad27) w2 =>
-          if (tw3Distinct.any fun F =>
-            let (a3_0, e7_0, c6_0, br0) := chunk0Triple w0
-            let m12 := nfaRunBits 12 0 0x19a a3_0 c6_0 0x3b0 e7_0 F m4Init0
-            if !m4NonEmpty m12 then false
-            else
-              let (a3_1, e7_1, c6_1, ba22) := chunk1Triple w1 br0
-              let m22 := nfaRunBits 10 0 0x142 a3_1 c6_1 0x308 e7_1 (F / 2^12) m12
-              if !m4NonEmpty m22 then false
-              else nfaChunk2Full32Ok F w2 ba22 m22) then
-            (cnt + 1, if bitOf w2 3 == 0 && bitOf w2 5 == 1 then bad27 + 1 else bad27)
-          else (cnt, bad27)) acc1) acc = (acc.1 + 384, acc.2) := by
-    intro w0 acc hw0
-    have hw0_j : ∃ j, j < 64 ∧ w0Lit.getD j 0 = w0 ∧ (0x2c2c2c2c : Nat).testBit j = true := by
-      have hm : [2, 3, 5, 18, 19, 21, 258, 259, 261, 274, 275, 277].all (fun x => (List.range' 0 64).any (fun j => w0Lit.getD j 0 == x && (0x2c2c2c2c : Nat).testBit j)) = true := by decide
-      have hx := (List.all_eq_true.1 hm) w0 hw0
-      rcases List.any_eq_true.1 hx with ⟨j, hj, hjb⟩
-      have hp' := Bool.and_eq_true _ _ |>.mp hjb; exact ⟨j, by simp [List.mem_range'] at hj; omega, by simpa using hp'.1, hp'.2⟩
-    rcases hw0_j with ⟨j, hj, hwj, htb⟩
-    have hm12 : nfaRunBits 12 0 0x19a (chunk0Triple w0).1 (chunk0Triple w0).2.2.1 0x3b0 (chunk0Triple w0).2.1 0x3a9 m4Init0 = (false, true, true, false) := by
-      have h := bsMkC0_bit 0x3a9 j hj
-      unfold nfaChunk0 at h; dsimp only at h
-      rw [show (0x3a9 % 4096 : Nat) = 0x3a9 from rfl, c0Raw_3a9_eq, hwj] at h
-      rw [← h]; unfold c0Raw_3a9 m4OfNat4
-      have ht0 : (0x0 : Nat).testBit j = false := Nat.zero_testBit j
-      have ht1 : (0x2c2c2c2c : Nat).testBit j = true := htb
-      simp [ht0, ht1]
-    have hbr1 : (chunk0Triple w0).2.2.2 = 1 := by
-      have h := w0_br_ok j hj; rw [hwj] at h
-      have h32 : (0xffffffff : Nat).testBit j = true := by
-        have hlt : j < 32 := by
-          have hpow : (0x2c2c2c2c : Nat) < 2^32 := by decide
-          by_cases hge : j < 32
-          · exact hge
-          · have hbig : (0x2c2c2c2c : Nat) < 2^j := Nat.lt_of_lt_of_le hpow (Nat.pow_le_pow_right (by omega) (by omega))
-            have hfalse := Nat.testBit_lt_two_pow hbig
-            rw [hfalse] at htb; cases htb
-        have hm := Nat.testBit_two_pow_sub_one 32 j
-        simpa [hlt] using hm
-      rw [h32] at h; simpa using h.symm
-    have hk_all :
-        nfaRunBits 10 0 0x142 (chunk1Triple 0xc4 1).1 (chunk1Triple 0xc4 1).2.2.1 0x308 (chunk1Triple 0xc4 1).2.1 (0x359db3a9 / 2^12) (false, true, true, false) = (false, true, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0xc4 1).1 (chunk1Triple 0xc4 1).2.2.1 0x308 (chunk1Triple 0xc4 1).2.1 (0x35ddb3a9 / 2^12) (false, true, true, false) = (false, true, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0xc4 1).1 (chunk1Triple 0xc4 1).2.2.1 0x308 (chunk1Triple 0xc4 1).2.1 (0x361db3a9 / 2^12) (false, true, true, false) = (false, true, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x144 1).1 (chunk1Triple 0x144 1).2.2.1 0x308 (chunk1Triple 0x144 1).2.1 (0x359db3a9 / 2^12) (false, true, true, false) = (false, false, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x144 1).1 (chunk1Triple 0x144 1).2.2.1 0x308 (chunk1Triple 0x144 1).2.1 (0x35ddb3a9 / 2^12) (false, true, true, false) = (false, false, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x144 1).1 (chunk1Triple 0x144 1).2.2.1 0x308 (chunk1Triple 0x144 1).2.1 (0x361db3a9 / 2^12) (false, true, true, false) = (false, false, false, true) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x2c4 1).1 (chunk1Triple 0x2c4 1).2.2.1 0x308 (chunk1Triple 0x2c4 1).2.1 (0x359db3a9 / 2^12) (false, true, true, false) = (true, false, true, false) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x2c4 1).1 (chunk1Triple 0x2c4 1).2.2.1 0x308 (chunk1Triple 0x2c4 1).2.1 (0x35ddb3a9 / 2^12) (false, true, true, false) = (true, false, true, false) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x2c4 1).1 (chunk1Triple 0x2c4 1).2.2.1 0x308 (chunk1Triple 0x2c4 1).2.1 (0x361db3a9 / 2^12) (false, true, true, false) = (true, false, true, false) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 (0x359db3a9 / 2^12) (false, true, true, false) = (false, false, true, false) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 (0x35ddb3a9 / 2^12) (false, true, true, false) = (false, false, true, false) ∧
-        nfaRunBits 10 0 0x142 (chunk1Triple 0x344 1).1 (chunk1Triple 0x344 1).2.2.1 0x308 (chunk1Triple 0x344 1).2.1 (0x361db3a9 / 2^12) (false, true, true, false) = (false, false, true, false) := by
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [w1List_eq]; simp only [List.foldl_cons, List.foldl_nil, tw6_full32_hmask_eq]
-    rw [hm12, hbr1]
-    simp only [
-      show (chunk1Triple 0xc4 1).2.2.2 = 0 from rfl, show (chunk1Triple 0x144 1).2.2.2 = 0 from rfl,
-      show (chunk1Triple 0x2c4 1).2.2.2 = 1 from rfl, show (chunk1Triple 0x344 1).2.2.2 = 1 from rfl,
-      hk_all.1, hk_all.2.1, hk_all.2.2.1, hk_all.2.2.2.1, hk_all.2.2.2.2.1, hk_all.2.2.2.2.2.1,
-      hk_all.2.2.2.2.2.2.1, hk_all.2.2.2.2.2.2.2.1, hk_all.2.2.2.2.2.2.2.2.1,
-      hk_all.2.2.2.2.2.2.2.2.2.1, hk_all.2.2.2.2.2.2.2.2.2.2.1, hk_all.2.2.2.2.2.2.2.2.2.2.2,
-      f32_k0_mask, f32_k1_mask, f32_k2_mask, f32_k3_mask, f32_k0_cnt, f32_k0_bad]
-    exact Prod.ext (by omega) (by omega)
-  dsimp only; rw [hok0]; simp only [List.foldl_cons, List.foldl_nil]
-  repeat rw [hw0_step _ _ (by simp)]
+  dsimp only
+  rw [tw6_hok0]
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [tw6_full32_hw0_step 2 _ (by simp),
+      tw6_full32_hw0_step 3 _ (by simp),
+      tw6_full32_hw0_step 5 _ (by simp),
+      tw6_full32_hw0_step 18 _ (by simp),
+      tw6_full32_hw0_step 19 _ (by simp),
+      tw6_full32_hw0_step 21 _ (by simp),
+      tw6_full32_hw0_step 258 _ (by simp),
+      tw6_full32_hw0_step 259 _ (by simp),
+      tw6_full32_hw0_step 261 _ (by simp),
+      tw6_full32_hw0_step 274 _ (by simp),
+      tw6_full32_hw0_step 275 _ (by simp),
+      tw6_full32_hw0_step 277 _ (by simp)]
 
 #print axioms tw6_full32_e6e7_and_b27_skew_4608
 
