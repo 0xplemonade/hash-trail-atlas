@@ -300,9 +300,193 @@ def embedBad (idx : Nat) : Nat :=
 def embedChunk (i : Nat) : Nat := (List.range 256).foldl (fun a j => a + embedBad (i * 256 + j)) 0
 def embedAll : Nat := (List.range 256).foldl (fun a i => a + embedChunk i) 0
 
+private theorem bitOf_testBit (x i j : Nat) :
+    (bitOf x i).testBit j = if j == 0 then x.testBit i else false := by
+  unfold bitOf
+  cases j with
+  | zero => simp [Nat.testBit_and, Nat.testBit_shiftRight]
+  | succ j' =>
+    rw [Nat.testBit_and,
+        show (1 : Nat).testBit (j' + 1) = false by
+          rw [Nat.testBit_lt_two_pow]
+          calc (1 : Nat) < 2 ^ 1 := by decide
+            _ ≤ 2 ^ (j' + 1) := Nat.pow_le_pow_right (by decide) (by omega),
+        Bool.and_false]
+    rfl
+
+private theorem bitOf_shift_testBit (x i s p : Nat) :
+    (bitOf x i <<< s).testBit p = if p == s then x.testBit i else false := by
+  rw [Nat.testBit_shiftLeft]
+  by_cases hlt : p < s
+  · have hne : (p == s) = false := beq_false_of_ne (by omega)
+    have hns : ¬(s ≤ p) := by omega
+    simp [hlt, hns, hne]
+  · simp only [show ¬(p < s) from hlt, ↓reduceIte, decide_eq_true (by omega : s ≤ p),
+               Bool.true_and, bitOf_testBit]
+    by_cases heq : p = s
+    · subst heq; simp
+    · have hne : (p - s == 0) = false := beq_false_of_ne (by omega)
+      have hne2 : (p == s) = false := beq_false_of_ne heq
+      simp [hne, hne2]
+
+private theorem scatter_testBit (idx p : Nat) :
+    (scatter idx).testBit p =
+      if p = 0 then idx.testBit 0
+      else if p = 1 then idx.testBit 1
+      else if p = 2 then idx.testBit 2
+      else if p = 4 then idx.testBit 3
+      else if p = 8 then idx.testBit 4
+      else if p = 10 then idx.testBit 5
+      else if p = 19 then idx.testBit 6
+      else if p = 20 then idx.testBit 7
+      else if p = 21 then idx.testBit 8
+      else if p = 22 then idx.testBit 9
+      else if p = 23 then idx.testBit 10
+      else if p = 25 then idx.testBit 11
+      else if p = 27 then idx.testBit 12
+      else if p = 29 then idx.testBit 13
+      else if p = 30 then idx.testBit 14
+      else if p = 31 then idx.testBit 15
+      else false := by
+  simp only [scatter, Nat.testBit_or, bitOf_shift_testBit]
+  by_cases h : p < 32
+  · rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 ∨
+                 p = 16 ∨ p = 17 ∨ p = 18 ∨ p = 19 ∨ p = 20 ∨ p = 21 ∨ p = 22 ∨ p = 23 ∨
+                 p = 24 ∨ p = 25 ∨ p = 26 ∨ p = 27 ∨ p = 28 ∨ p = 29 ∨ p = 30 ∨ p = 31 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|
+           rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp
+  · have hne : ∀ s, s < 32 → (p == s) = false ∧ p ≠ s := fun s hs =>
+      ⟨beq_false_of_ne (by omega), by omega⟩
+    simp [(hne 0 (by omega)).1, (hne 1 (by omega)).1, (hne 2 (by omega)).1,
+          (hne 4 (by omega)).1, (hne 8 (by omega)).1, (hne 10 (by omega)).1,
+          (hne 19 (by omega)).1, (hne 20 (by omega)).1, (hne 21 (by omega)).1,
+          (hne 22 (by omega)).1, (hne 23 (by omega)).1, (hne 25 (by omega)).1,
+          (hne 27 (by omega)).1, (hne 29 (by omega)).1, (hne 30 (by omega)).1,
+          (hne 31 (by omega)).1,
+          (hne 0 (by omega)).2, (hne 1 (by omega)).2, (hne 2 (by omega)).2,
+          (hne 4 (by omega)).2, (hne 8 (by omega)).2, (hne 10 (by omega)).2,
+          (hne 19 (by omega)).2, (hne 20 (by omega)).2, (hne 21 (by omega)).2,
+          (hne 22 (by omega)).2, (hne 23 (by omega)).2, (hne 25 (by omega)).2,
+          (hne 27 (by omega)).2, (hne 29 (by omega)).2, (hne 30 (by omega)).2,
+          (hne 31 (by omega)).2]
+
+private theorem gather_testBit (w p : Nat) :
+    (gather w).testBit p =
+      if p = 0 then w.testBit 0
+      else if p = 1 then w.testBit 1
+      else if p = 2 then w.testBit 2
+      else if p = 3 then w.testBit 4
+      else if p = 4 then w.testBit 8
+      else if p = 5 then w.testBit 10
+      else if p = 6 then w.testBit 19
+      else if p = 7 then w.testBit 20
+      else if p = 8 then w.testBit 21
+      else if p = 9 then w.testBit 22
+      else if p = 10 then w.testBit 23
+      else if p = 11 then w.testBit 25
+      else if p = 12 then w.testBit 27
+      else if p = 13 then w.testBit 29
+      else if p = 14 then w.testBit 30
+      else if p = 15 then w.testBit 31
+      else false := by
+  simp only [gather, Nat.testBit_or, bitOf_shift_testBit]
+  by_cases h : p < 16
+  · rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp
+  · have hne : ∀ s, s < 16 → (p == s) = false ∧ p ≠ s := fun s hs =>
+      ⟨beq_false_of_ne (by omega), by omega⟩
+    simp [(hne 0 (by omega)).1, (hne 1 (by omega)).1, (hne 2 (by omega)).1,
+          (hne 3 (by omega)).1, (hne 4 (by omega)).1, (hne 5 (by omega)).1,
+          (hne 6 (by omega)).1, (hne 7 (by omega)).1, (hne 8 (by omega)).1,
+          (hne 9 (by omega)).1, (hne 10 (by omega)).1, (hne 11 (by omega)).1,
+          (hne 12 (by omega)).1, (hne 13 (by omega)).1, (hne 14 (by omega)).1,
+          (hne 15 (by omega)).1,
+          (hne 0 (by omega)).2, (hne 1 (by omega)).2, (hne 2 (by omega)).2,
+          (hne 3 (by omega)).2, (hne 4 (by omega)).2, (hne 5 (by omega)).2,
+          (hne 6 (by omega)).2, (hne 7 (by omega)).2, (hne 8 (by omega)).2,
+          (hne 9 (by omega)).2, (hne 10 (by omega)).2, (hne 11 (by omega)).2,
+          (hne 12 (by omega)).2, (hne 13 (by omega)).2, (hne 14 (by omega)).2,
+          (hne 15 (by omega)).2]
+
+private theorem gather_scatter_eq (idx : Nat) (h : idx < 65536) : gather (scatter idx) = idx := by
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [gather_testBit]
+  by_cases hp : p < 16
+  · rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    (simp only [scatter_testBit]; simp)
+  · have hlt : idx < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by omega : idx < 2 ^ 16) (Nat.pow_le_pow_right (by decide) (by omega))
+    simp [show p ≠ 0 by omega, show p ≠ 1 by omega, show p ≠ 2 by omega, show p ≠ 3 by omega,
+          show p ≠ 4 by omega, show p ≠ 5 by omega, show p ≠ 6 by omega, show p ≠ 7 by omega,
+          show p ≠ 8 by omega, show p ≠ 9 by omega, show p ≠ 10 by omega, show p ≠ 11 by omega,
+          show p ≠ 12 by omega, show p ≠ 13 by omega, show p ≠ 14 by omega, show p ≠ 15 by omega,
+          Nat.testBit_lt_two_pow hlt]
+
+private theorem scatter_disj_mask (idx : Nat) : scatter idx &&& 0x1507fae8 = 0 := by
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [Nat.testBit_and, Nat.zero_testBit]
+  by_cases h : p < 32
+  · rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 ∨
+                 p = 16 ∨ p = 17 ∨ p = 18 ∨ p = 19 ∨ p = 20 ∨ p = 21 ∨ p = 22 ∨ p = 23 ∨
+                 p = 24 ∨ p = 25 ∨ p = 26 ∨ p = 27 ∨ p = 28 ∨ p = 29 ∨ p = 30 ∨ p = 31 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|
+           rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    (rw [scatter_testBit]; simp only [Nat.reduceEqDiff, ↓reduceIte, Bool.false_and] <;>
+       (first | rfl | (rw [show (0x1507fae8 : Nat).testBit _ = false by decide, Bool.and_false])))
+  · have hlt : (0x1507fae8 : Nat) < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by decide : 0x1507fae8 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    simp [Nat.testBit_lt_two_pow hlt]
+
+private theorem w11Of_mask_eq (idx : Nat) : w11Of idx &&& 0x14044aa8 = 0x14044000 := by
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [w11Of, Nat.testBit_and, Nat.testBit_or]
+  by_cases h : p < 32
+  · rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 ∨
+                 p = 16 ∨ p = 17 ∨ p = 18 ∨ p = 19 ∨ p = 20 ∨ p = 21 ∨ p = 22 ∨ p = 23 ∨
+                 p = 24 ∨ p = 25 ∨ p = 26 ∨ p = 27 ∨ p = 28 ∨ p = 29 ∨ p = 30 ∨ p = 31 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|
+           rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    (rw [scatter_testBit]; simp only [Nat.reduceEqDiff, ↓reduceIte, Bool.or_false]
+     first
+     | rfl
+     | decide
+     | (rw [show (0x14044aa8 : Nat).testBit _ = false by decide, Bool.and_false]; rfl)
+     | (rw [show (0x14044aa8 : Nat).testBit _ = false by decide, Bool.and_false]; decide))
+  · have h1 : (0x14044aa8 : Nat) < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by decide : 0x14044aa8 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    have h2 : (0x14044000 : Nat) < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by decide : 0x14044000 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    simp [Nat.testBit_lt_two_pow h1, Nat.testBit_lt_two_pow h2]
+
+private theorem foldl_add_zero (l : List Nat) (f : Nat → Nat) (a : Nat)
+    (hf : ∀ x ∈ l, f x = 0) : l.foldl (fun s x => s + f x) a = a := by
+  induction l generalizing a with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.foldl_cons, hf x (List.mem_cons_self ..), Nat.add_zero]
+    exact ih a (fun y hy => hf y (List.mem_cons_of_mem x hy))
+
 /-- All `2^16` candidates are distinct (`gather` inverts `scatter`), lie in the support `0xeaf80517`, and
     satisfy `w & 0x14044aa8 = 0x14044000`: they are ALL `2^16` words `0x14044000 | s`, `s ⊆ 0xeaf80517`. -/
-theorem candidates_embedding : embedAll = 0 := by decide +kernel
+theorem candidates_embedding : embedAll = 0 := by
+  unfold embedAll
+  apply foldl_add_zero
+  intro i hi
+  rw [List.mem_range] at hi
+  unfold embedChunk
+  apply foldl_add_zero
+  intro j hj
+  rw [List.mem_range] at hj
+  have hidx : i * 256 + j < 65536 := by omega
+  simp [embedBad, gather_scatter_eq _ hidx, scatter_disj_mask, w11Of_mask_eq]
 
 /-! ### Zero carry, for every word -/
 
@@ -449,9 +633,1004 @@ def scanAll : Nat := (List.range 256).foldl (fun a i => a + chunkSum i) 0
 def packed : Nat := fld 2 * 8192 + fld 3 * 8192 + fld 4 * 8192 + fld 5 * 8192 + fld 8 * 32768 + fld 11 * 4096 +
   fld 12 * 4096 + fld 13 * 65536
 
+private theorem pow2_19 : (2 : Nat) ^ 19 = 524288 := by decide
+private theorem pow2_32 : (2 : Nat) ^ 32 = 4294967296 := by
+  have h4 : (2 : Nat) ^ 4 = 16 := rfl
+  have h8 : (2 : Nat) ^ 8 = 256 := by rw [show (8 : Nat) = 4 + 4 from rfl, Nat.pow_add, h4]
+  have h16 : (2 : Nat) ^ 16 = 65536 := by rw [show (16 : Nat) = 8 + 8 from rfl, Nat.pow_add, h8]
+  rw [show (32 : Nat) = 16 + 16 from rfl, Nat.pow_add, h16]
+
+private theorem bitOf_shl_lt32 (x i s : Nat) (hs : s < 32) :
+    bitOf x i <<< s < 2 ^ 32 := by
+  have hb : bitOf x i < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  rw [Nat.shiftLeft_eq]
+  have h1 : bitOf x i * 2 ^ s < 2 ^ (s + 1) := by
+    rw [Nat.pow_succ, Nat.mul_comm (2 ^ s) 2]
+    exact Nat.mul_lt_mul_of_pos_right hb (Nat.pow_pos (by decide))
+  exact Nat.lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by decide) (by omega))
+
+private theorem scatter_lt_M32 (idx : Nat) : scatter idx < 2 ^ 32 := by
+  unfold scatter
+  repeat (first | apply Nat.or_lt_two_pow | exact bitOf_shl_lt32 _ _ _ (by decide))
+
+private theorem w11Of_lt_M32 (idx : Nat) : w11Of idx < M32 := by
+  rw [w11Of, M32]
+  exact Nat.or_lt_two_pow (by decide : 0x14044000 < 2 ^ 32) (scatter_lt_M32 idx)
+
+private theorem w11Of_lt_4294967296 (idx : Nat) : w11Of idx < 4294967296 := by
+  rw [← pow2_32, ← M32]; exact w11Of_lt_M32 idx
+
+private theorem testBit_add_lo_hi (lo hi k : Nat) (hlo : lo < 64) :
+    (lo + 64 * hi).testBit k = if k < 6 then lo.testBit k else (64 * hi).testBit k := by
+  by_cases hk : k < 6
+  · simp only [hk, ↓reduceIte]
+    have h64 : (64 : Nat) = 2 ^ k * 2 ^ (6 - k) := by
+      rw [← Nat.pow_add, show k + (6 - k) = 6 by omega]
+    have hev : 2 ^ (6 - k) % 2 = 0 := by
+      rw [show 6 - k = (5 - k) + 1 by omega, Nat.pow_succ]; omega
+    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
+        h64, Nat.mul_assoc, Nat.add_mul_div_left _ _ (Nat.pow_pos (by decide : 0 < 2))]
+    have hm : (lo / 2 ^ k + 2 ^ (6 - k) * hi) % 2 = (lo / 2 ^ k) % 2 := by
+      rw [Nat.add_mod, Nat.mul_mod, hev, Nat.zero_mul, Nat.zero_mod, Nat.add_zero, Nat.mod_mod]
+    rw [hm]
+  · simp only [hk, ↓reduceIte]
+    have h64 : 64 ∣ 2 ^ k := by
+      rw [show (64 : Nat) = 2 ^ 6 by decide]; exact Nat.pow_dvd_pow 2 (by omega)
+    obtain ⟨q, hq⟩ := h64
+    have hpos : 0 < q := by
+      rcases Nat.eq_zero_or_pos q with rfl | hp
+      · rw [Nat.mul_zero] at hq
+        have : 0 < 2 ^ k := Nat.pow_pos (by decide)
+        omega
+      · exact hp
+    have hdiv : (lo + 64 * hi) / 2 ^ k = (64 * hi) / 2 ^ k := by
+      have hdecomp : 64 * hi = 64 * q * (hi / q) + 64 * (hi % q) := by
+        have := Nat.div_add_mod hi q
+        calc 64 * hi = 64 * (q * (hi / q) + hi % q) := by rw [this]
+          _ = 64 * q * (hi / q) + 64 * (hi % q) := by rw [Nat.mul_add, Nat.mul_assoc]
+      have hmod := Nat.mod_lt hi hpos
+      have hlt1 : lo + 64 * (hi % q) < 64 * q := by
+        have hstep : 64 * (hi % q) + 64 ≤ 64 * q := by
+          calc 64 * (hi % q) + 64 = 64 * (hi % q + 1) := by rw [Nat.mul_add, Nat.mul_one]
+            _ ≤ 64 * q := Nat.mul_le_mul_left 64 hmod
+        omega
+      have hlt2 : 64 * (hi % q) < 64 * q := by omega
+      rw [hq, hdecomp,
+          show lo + (64 * q * (hi / q) + 64 * (hi % q)) =
+               (lo + 64 * (hi % q)) + 64 * q * (hi / q) by omega,
+          show 64 * q * (hi / q) + 64 * (hi % q) =
+               64 * (hi % q) + 64 * q * (hi / q) by omega,
+          Nat.add_mul_div_left _ _ (Nat.mul_pos (by decide : 0 < 64) hpos),
+          Nat.add_mul_div_left _ _ (Nat.mul_pos (by decide : 0 < 64) hpos),
+          Nat.div_eq_of_lt hlt1, Nat.div_eq_of_lt hlt2]
+    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hdiv]
+
+private theorem scatter_lo_mod (lo hi : Nat) (hlo : lo < 64) :
+    scatter (lo + 64 * hi) % 524288 = scatter lo % 524288 := by
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [← pow2_19, Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hp : p < 19
+  · simp only [hp, decide_true, Bool.true_and, scatter_testBit]
+    rcases (show p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 ∨
+                 p = 8 ∨ p = 9 ∨ p = 10 ∨ p = 11 ∨ p = 12 ∨ p = 13 ∨ p = 14 ∨ p = 15 ∨
+                 p = 16 ∨ p = 17 ∨ p = 18 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp [testBit_add_lo_hi lo hi _ hlo]
+  · simp [hp]
+
+private theorem scatter_hi_div (lo hi : Nat) (hlo : lo < 64) :
+    scatter (lo + 64 * hi) / 524288 = scatter (64 * hi) / 524288 := by
+  apply Nat.eq_of_testBit_eq; intro k
+  rw [← pow2_19, Nat.testBit_div_two_pow, Nat.testBit_div_two_pow, scatter_testBit, scatter_testBit]
+  by_cases hk : k < 13
+  · rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+                 k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 by omega)
+      with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp [testBit_add_lo_hi lo hi _ hlo]
+  · simp [show 19 + k ≠ 0 by omega, show 19 + k ≠ 1 by omega, show 19 + k ≠ 2 by omega,
+          show 19 + k ≠ 4 by omega, show 19 + k ≠ 8 by omega, show 19 + k ≠ 10 by omega,
+          show 19 + k ≠ 19 by omega, show 19 + k ≠ 20 by omega, show 19 + k ≠ 21 by omega,
+          show 19 + k ≠ 22 by omega, show 19 + k ≠ 23 by omega, show 19 + k ≠ 25 by omega,
+          show 19 + k ≠ 27 by omega, show 19 + k ≠ 29 by omega, show 19 + k ≠ 30 by omega,
+          show 19 + k ≠ 31 by omega,
+          show k ≠ 0 by omega, show k ≠ 1 by omega, show k ≠ 2 by omega, show k ≠ 3 by omega,
+          show k ≠ 4 by omega, show k ≠ 6 by omega, show k ≠ 8 by omega, show k ≠ 10 by omega,
+          show k ≠ 11 by omega, show k ≠ 12 by omega]
+
+private def wLo19 (lo : Nat) : Nat := (0x14044000 ||| scatter lo) % 524288
+private def wHi13 (hi : Nat) : Nat := (0x14044000 ||| scatter (64 * hi)) / 524288
+
+private def kpLo19 (lo : Nat) : Nat :=
+  let w := wLo19 lo
+  let a3c := 0xb1281ff8 % 524288
+  let e7c := 0x71deee26 % 524288
+  let c6c := 0xb98c6c6c % 524288
+  let kpc := 0x3a37aad3 % 524288
+  let a3 := (524288 + a3c - w) % 524288
+  let e7 := (a3 + e7c) % 524288
+  let m := maj (0x1fea9e05 % 524288) (0xd614219a % 524288) a3
+  let c6 := (524288 + c6c - m) % 524288
+  let chv := ((0xb2d3f140 % 524288) &&& (0xd2b083b0 % 524288)) ^^^
+             ((524287 - (0xb2d3f140 % 524288)) &&& e7)
+  (524288 + kpc - (c6 + chv) % 524288) % 524288
+
+private def loOk (lo : Nat) : Bool :=
+  let w := wLo19 lo
+  let a3c := 0xb1281ff8 % 524288
+  let e7c := 0x71deee26 % 524288
+  let c6c := 0xb98c6c6c % 524288
+  let kpc := 0x3a37aad3 % 524288
+  let a3 := (524288 + a3c - w) % 524288
+  let e7 := (a3 + e7c) % 524288
+  let m := maj (0x1fea9e05 % 524288) (0xd614219a % 524288) a3
+  let c6 := (524288 + c6c - m) % 524288
+  let chv := ((0xb2d3f140 % 524288) &&& (0xd2b083b0 % 524288)) ^^^
+             ((524287 - (0xb2d3f140 % 524288)) &&& e7)
+  let kp := (524288 + kpc - (c6 + chv) % 524288) % 524288
+  let k11 := kp &&& 0x7ff
+  (w > a3c) && (a3 + e7c >= 524288) && (m <= c6c) && (c6 + chv < 524288) &&
+  (c6 + chv <= kpc) && (k11 == 0x6e1 || k11 == 0x7e1) && ((kp >>> 11) == 0xa9) &&
+  (bitOf w 8 == bitOf kp 8)
+
+private theorem loOk_all : ∀ lo, lo < 64 → loOk lo = true := by decide +kernel
+
+private def kpHi13 (hi : Nat) : Nat :=
+  let w := wHi13 hi
+  let a3 := (8192 + (0xb1281ff8 / 524288) - w - 1) % 8192
+  let e7 := (a3 + (0x71deee26 / 524288) + 1) % 8192
+  let m := maj (0x1fea9e05 / 524288) (0xd614219a / 524288) a3
+  let c6 := (8192 + (0xb98c6c6c / 524288) - m) % 8192
+  let chv := ((0xb2d3f140 / 524288) &&& (0xd2b083b0 / 524288)) ^^^
+             ((8191 - (0xb2d3f140 / 524288)) &&& e7)
+  (8192 + (0x3a37aad3 / 524288) - (c6 + chv) % 8192) % 8192
+
+private def hiOk1 (hi : Nat) : Bool :=
+  let w := wHi13 hi
+  let kp := kpHi13 hi
+  let hid := (kp + 0x800 - 0x09) % 0x800
+  let inH := (hid &&& (0x7ff - 0x18)) == 0
+  let r := hi % 4
+  let b22 := bitOf kp 3
+  let b23 := bitOf kp 4
+  let b31 := bitOf kp 12
+  let ti := ((w >>> 10) ^^^ (b31 <<< 2)) &&& 7
+  let okF := bitOf w 3 == b22 && bitOf w 4 == (b22 ^^^ b23) && 1 ≤ ti && ti ≤ 4
+  if r == 1 || r == 2 then inH && okF else !inH
+
+private def hiChunkOk (i : Nat) : Bool :=
+  hiOk1 (4 * i) && hiOk1 (4 * i + 1) && hiOk1 (4 * i + 2) && hiOk1 (4 * i + 3) &&
+  (bitOf (kpHi13 (4 * i + 1)) 3 == bitOf (kpHi13 (4 * i + 2)) 3) &&
+  (bitOf (wHi13 (4 * i + 1)) 6 == bitOf (wHi13 (4 * i + 2)) 6)
+
+private theorem hiChunkOk_0 : ∀ k, k < 64 → hiChunkOk k = true := by decide +kernel
+private theorem hiChunkOk_1 : ∀ k, k < 64 → hiChunkOk (64 + k) = true := by decide +kernel
+private theorem hiChunkOk_2 : ∀ k, k < 64 → hiChunkOk (128 + k) = true := by decide +kernel
+private theorem hiChunkOk_3 : ∀ k, k < 64 → hiChunkOk (192 + k) = true := by decide +kernel
+
+private theorem hiChunkOk_all (i : Nat) (hi : i < 256) : hiChunkOk i = true := by
+  by_cases h1 : i < 64
+  · exact hiChunkOk_0 i h1
+  · by_cases h2 : i < 128
+    · simpa [show 64 + (i - 64) = i by omega] using hiChunkOk_1 (i - 64) (by omega)
+    · by_cases h3 : i < 192
+      · simpa [show 128 + (i - 128) = i by omega] using hiChunkOk_2 (i - 128) (by omega)
+      · simpa [show 192 + (i - 192) = i by omega] using hiChunkOk_3 (i - 192) (by omega)
+
+private theorem or_mod_pow2 (a b k : Nat) : (a ||| b) % 2 ^ k = (a % 2 ^ k) ||| (b % 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_or, Nat.testBit_or,
+      Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hi : i < k <;> simp [hi]
+
+private theorem or_div_pow2 (a b k : Nat) : (a ||| b) / 2 ^ k = (a / 2 ^ k) ||| (b / 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_div_two_pow, Nat.testBit_or, Nat.testBit_or,
+      Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
+
+private theorem and_mod_pow2 (a b k : Nat) : (a &&& b) % 2 ^ k = (a % 2 ^ k) &&& (b % 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_and, Nat.testBit_and,
+      Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hi : i < k <;> simp [hi]
+
+private theorem and_div_pow2 (a b k : Nat) : (a &&& b) / 2 ^ k = (a / 2 ^ k) &&& (b / 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_div_two_pow, Nat.testBit_and, Nat.testBit_and,
+      Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
+
+private theorem xor_mod_pow2 (a b k : Nat) : (a ^^^ b) % 2 ^ k = (a % 2 ^ k) ^^^ (b % 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_xor, Nat.testBit_xor,
+      Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hi : i < k <;> simp [hi]
+
+private theorem xor_div_pow2 (a b k : Nat) : (a ^^^ b) / 2 ^ k = (a / 2 ^ k) ^^^ (b / 2 ^ k) := by
+  apply Nat.eq_of_testBit_eq; intro i
+  rw [Nat.testBit_div_two_pow, Nat.testBit_xor, Nat.testBit_xor,
+      Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
+
+private theorem not32_mod19 (a : Nat) (ha : a < 4294967296) :
+    (4294967295 - a) % 524288 = 524287 - a % 524288 := by omega
+
+private theorem not32_div19 (a : Nat) (ha : a < 4294967296) :
+    (4294967295 - a) / 524288 = 8191 - a / 524288 := by omega
+
+private theorem maj_mod19 (a b c : Nat) :
+    maj a b c % 524288 = maj (a % 524288) (b % 524288) (c % 524288) := by
+  simp only [maj, ← pow2_19, xor_mod_pow2, and_mod_pow2]
+
+private theorem maj_div19 (a b c : Nat) :
+    maj a b c / 524288 = maj (a / 524288) (b / 524288) (c / 524288) := by
+  simp only [maj, ← pow2_19, xor_div_pow2, and_div_pow2]
+
+private theorem ch_mod19 (e f g : Nat) (he : e < 4294967296) :
+    ch e f g % 524288 = ((e % 524288) &&& (f % 524288)) ^^^ ((524287 - e % 524288) &&& (g % 524288)) := by
+  have hm : M32 - 1 = 4294967295 := by rw [M32, pow2_32]
+  rw [ch, hm, ← pow2_19, xor_mod_pow2, and_mod_pow2, and_mod_pow2, pow2_19, not32_mod19 e he]
+
+private theorem ch_div19 (e f g : Nat) (he : e < 4294967296) :
+    ch e f g / 524288 = ((e / 524288) &&& (f / 524288)) ^^^ ((8191 - e / 524288) &&& (g / 524288)) := by
+  have hm : M32 - 1 = 4294967295 := by rw [M32, pow2_32]
+  rw [ch, hm, ← pow2_19, xor_div_pow2, and_div_pow2, and_div_pow2, pow2_19, not32_div19 e he]
+
+private theorem sub32_eq (a b : Nat) :
+    sub32 a b = (a % 4294967296 + 4294967296 - b % 4294967296) % 4294967296 := by
+  rw [sub32, M32, pow2_32]
+
+private theorem sub32_lt (a b : Nat) : sub32 a b < 4294967296 := by
+  rw [sub32_eq]; exact Nat.mod_lt _ (by decide)
+
+private theorem w11Of_mod19 (lo hi : Nat) (hlo : lo < 64) :
+    w11Of (lo + 64 * hi) % 524288 = wLo19 lo := by
+  rw [w11Of, wLo19, ← pow2_19, or_mod_pow2, or_mod_pow2, pow2_19, scatter_lo_mod lo hi hlo]
+
+private theorem w11Of_div19 (lo hi : Nat) (hlo : lo < 64) :
+    w11Of (lo + 64 * hi) / 524288 = wHi13 hi := by
+  rw [w11Of, wHi13, ← pow2_19, or_div_pow2, or_div_pow2, pow2_19, scatter_hi_div lo hi hlo]
+
+private theorem kp_of_split (lo hi : Nat) (hlo : lo < 64) :
+    let w := w11Of (lo + 64 * hi)
+    let a3 := sub32 0xb1281ff8 w
+    let e7 := (a3 + 0x71deee26) % 4294967296
+    let c6 := sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a a3)
+    let kp := sub32 0x3a37aad3 ((c6 + ch 0xb2d3f140 0xd2b083b0 e7) % 4294967296)
+    kp % 524288 = kpLo19 lo ∧ kp / 524288 = kpHi13 hi := by
+  have hok := loOk_all lo hlo
+  simp only [loOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨hba3, hce7⟩, hmc6⟩, hcsv⟩, hckp⟩, _⟩, _⟩, _⟩ := hok
+  have hwlt : w11Of (lo + 64 * hi) < 4294967296 := by rw [← pow2_32]; exact w11Of_lt_M32 _
+  have hwm := w11Of_mod19 lo hi hlo
+  have hwd := w11Of_div19 lo hi hlo
+  have ha3c : (0xb1281ff8 : Nat) < 4294967296 := by decide
+  have he7c : (0x71deee26 : Nat) < 4294967296 := by decide
+  have hc6c : (0xb98c6c6c : Nat) < 4294967296 := by decide
+  have hkpc : (0x3a37aad3 : Nat) < 4294967296 := by decide
+  have ha3_lt : sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) < 4294967296 := sub32_lt _ _
+  have ha3m : sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) % 524288 =
+      (524288 + 0xb1281ff8 % 524288 - wLo19 lo) % 524288 := by
+    rw [sub32_eq, Nat.mod_eq_of_lt ha3c, Nat.mod_eq_of_lt hwlt]; omega
+  have ha3d : sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) / 524288 =
+      (8192 + 0xb1281ff8 / 524288 - wHi13 hi - 1) % 8192 := by
+    rw [sub32_eq, Nat.mod_eq_of_lt ha3c, Nat.mod_eq_of_lt hwlt]; omega
+  have he7m : (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296 % 524288 =
+      ((524288 + 0xb1281ff8 % 524288 - wLo19 lo) % 524288 + 0x71deee26 % 524288) % 524288 := by
+    omega
+  have he7d : (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296 / 524288 =
+      ((8192 + 0xb1281ff8 / 524288 - wHi13 hi - 1) % 8192 + 0x71deee26 / 524288 + 1) % 8192 := by
+    omega
+  have hmlt : maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hi))) < 4294967296 := by
+    let a := sub32 0xb1281ff8 (w11Of (lo + 64 * hi))
+    have h1 : 0x1fea9e05 &&& 0xd614219a < 2 ^ 32 :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (by decide)
+    have h2 : 0x1fea9e05 &&& a < 2 ^ 32 :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (by decide)
+    have h3 : 0xd614219a &&& a < 2 ^ 32 :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (by decide)
+    have := Nat.xor_lt_two_pow (n := 32) (Nat.xor_lt_two_pow (n := 32) h1 h2) h3
+    rw [pow2_32] at this; exact this
+  have hchl : ch 0xb2d3f140 0xd2b083b0 ((sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296) < 4294967296 := by
+    have h1 : 0xb2d3f140 &&& 0xd2b083b0 < 2 ^ 32 :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (by decide)
+    have h2 : (M32 - 1 - 0xb2d3f140) &&& ((sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296) < 2 ^ 32 :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (by decide : M32 - 1 - 0xb2d3f140 < 2 ^ 32)
+    have := Nat.xor_lt_two_pow (n := 32) h1 h2
+    rw [pow2_32] at this; exact this
+  have hmml := maj_mod19 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)))
+  have hmdv := maj_div19 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)))
+  rw [ha3m] at hmml; rw [ha3d] at hmdv
+  have hc6m : sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)))) % 524288 =
+      (524288 + 0xb98c6c6c % 524288 - maj (0x1fea9e05 % 524288) (0xd614219a % 524288)
+        ((524288 + 0xb1281ff8 % 524288 - wLo19 lo) % 524288)) % 524288 := by
+    rw [sub32_eq, Nat.mod_eq_of_lt hc6c, Nat.mod_eq_of_lt hmlt]; omega
+  have hc6d : sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hi)))) / 524288 =
+      (8192 + 0xb98c6c6c / 524288 - maj (0x1fea9e05 / 524288) (0xd614219a / 524288)
+        ((8192 + 0xb1281ff8 / 524288 - wHi13 hi - 1) % 8192)) % 8192 := by
+    rw [sub32_eq, Nat.mod_eq_of_lt hc6c, Nat.mod_eq_of_lt hmlt]; omega
+  have hchml := ch_mod19 0xb2d3f140 0xd2b083b0
+    ((sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296) (by decide)
+  have hchdv := ch_div19 0xb2d3f140 0xd2b083b0
+    ((sub32 0xb1281ff8 (w11Of (lo + 64 * hi)) + 0x71deee26) % 4294967296) (by decide)
+  rw [he7m] at hchml; rw [he7d] at hchdv
+  dsimp only [kpLo19, kpHi13]
+  constructor
+  · rw [sub32_eq, Nat.mod_eq_of_lt hkpc]; omega
+  · rw [sub32_eq, Nat.mod_eq_of_lt hkpc]; omega
+
+private theorem rr_xor (x y n : Nat) (hx : x < 4294967296) (hy : y < 4294967296) (hn : n < 32) :
+    rr (x ^^^ y) n = rr x n ^^^ rr y n := by
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [rr, rr, rr, M32, Nat.testBit_mod_two_pow, Nat.testBit_xor,
+      Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hp : p < 32
+  · simp only [hp, decide_true, Bool.true_and, Nat.testBit_or, Nat.testBit_shiftRight,
+               Nat.testBit_shiftLeft, Nat.testBit_xor]
+    by_cases hlt : p < 32 - n
+    · have hns : ¬(32 - n ≤ p) := by omega
+      simp [hlt, hns]
+    · have hge : 32 ≤ n + p := by omega
+      have hxp : x.testBit (n + p) = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (by rw [pow2_32]; exact hx) (Nat.pow_le_pow_right (by decide) hge))
+      have hyp : y.testBit (n + p) = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (by rw [pow2_32]; exact hy) (Nat.pow_le_pow_right (by decide) hge))
+      simp [hlt, decide_eq_true (by omega : 32 - n ≤ p), hxp, hyp,
+            decide_eq_true (by omega : 32 ≤ p + n)]
+  · simp [hp]
+
+private theorem sg0_xor_nat (x y : Nat) (hx : x < 4294967296) (hy : y < 4294967296) :
+    sg0 (x ^^^ y) = sg0 x ^^^ sg0 y := by
+  apply Nat.eq_of_testBit_eq; intro p
+  simp only [sg0, rr_xor x y 7 hx hy (by decide), rr_xor x y 18 hx hy (by decide),
+             Nat.testBit_xor, Nat.testBit_shiftRight]
+  cases (rr x 7).testBit p <;> cases (rr y 7).testBit p <;>
+    cases (rr x 18).testBit p <;> cases (rr y 18).testBit p <;>
+    cases x.testBit (3 + p) <;> cases y.testBit (3 + p) <;> rfl
+
+private theorem sg0_w11Of_lt (idx : Nat) : sg0 (w11Of idx) < 4294967296 := by
+  have h1 : rr (w11Of idx) 7 < 2 ^ 32 := by rw [rr, M32]; exact Nat.mod_lt _ (by decide)
+  have h2 : rr (w11Of idx) 18 < 2 ^ 32 := by rw [rr, M32]; exact Nat.mod_lt _ (by decide)
+  have hw := w11Of_lt_4294967296 idx
+  have h3 : w11Of idx >>> 3 < 2 ^ 32 := by
+    rw [Nat.shiftRight_eq_div_pow, pow2_32]; omega
+  have := Nat.xor_lt_two_pow (n := 32) (Nat.xor_lt_two_pow (n := 32) h1 h2) h3
+  rw [pow2_32] at this; exact this
+
+private theorem sg0_const_dm11 : sg0 0x14044aa8 = 0x400284c1 := by decide +kernel
+
+private theorem sg0_diff_w11 (idx : Nat) :
+    let w := w11Of idx
+    sub32 (sg0 ((w + 0xebfbcaa8) % 4294967296)) (sg0 w) =
+      sub32 0x400284c1 (2 * (sg0 w &&& 0x400284c1)) := by
+  have hzc : (w11Of idx + 0xebfbcaa8) % 4294967296 = w11Of idx ^^^ 0x14044aa8 := by
+    have hbv : BitVec.ofNat 32 (w11Of idx) &&& 0x14044aa8#32 = 0x14044000#32 := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_and, BitVec.toNat_ofNat, pow2_32,
+          Nat.mod_eq_of_lt (w11Of_lt_4294967296 idx),
+          show (0x14044aa8#32 : BitVec 32).toNat = 0x14044aa8 by decide,
+          show (0x14044000#32 : BitVec 32).toNat = 0x14044000 by decide,
+          w11Of_mask_eq idx]
+    have h := congrArg BitVec.toNat (zero_carry (BitVec.ofNat 32 (w11Of idx)) hbv)
+    rw [BitVec.toNat_add, BitVec.toNat_xor, BitVec.toNat_ofNat, pow2_32,
+        Nat.mod_eq_of_lt (w11Of_lt_4294967296 idx),
+        show (0xebfbcaa8#32 : BitVec 32).toNat = 0xebfbcaa8 by decide,
+        show (0x14044aa8#32 : BitVec 32).toNat = 0x14044aa8 by decide] at h
+    exact h
+  dsimp only
+  rw [hzc, sg0_xor_nat _ _ (w11Of_lt_4294967296 idx) (by decide), sg0_const_dm11]
+  have hy_lt := sg0_w11Of_lt idx
+  have hbv := congrArg BitVec.toNat (xor_sub_closed_form (BitVec.ofNat 32 (sg0 (w11Of idx))) 0x400284c1#32)
+  rw [BitVec.toNat_sub, BitVec.toNat_sub, BitVec.toNat_xor, BitVec.toNat_mul,
+      BitVec.toNat_and, BitVec.toNat_ofNat, pow2_32,
+      Nat.mod_eq_of_lt hy_lt,
+      show (0x400284c1#32 : BitVec 32).toNat = 0x400284c1 by decide,
+      show (2#32 : BitVec 32).toNat = 2 by decide] at hbv
+  have hxr_lt : sg0 (w11Of idx) ^^^ 0x400284c1 < 4294967296 := by
+    have := Nat.xor_lt_two_pow (n := 32) (by rw [pow2_32]; exact hy_lt) (by decide : 0x400284c1 < 2 ^ 32)
+    rw [pow2_32] at this; exact this
+  have h2a_lt : 2 * (sg0 (w11Of idx) &&& 0x400284c1) < 4294967296 := by
+    have : sg0 (w11Of idx) &&& 0x400284c1 ≤ 0x400284c1 := Nat.and_le_right
+    omega
+  rw [Nat.mod_eq_of_lt h2a_lt] at hbv
+  rw [sub32_eq, sub32_eq, Nat.mod_eq_of_lt hxr_lt, Nat.mod_eq_of_lt hy_lt,
+      Nat.mod_eq_of_lt (by decide : 0x400284c1 < 4294967296), Nat.mod_eq_of_lt h2a_lt]
+  have hL : ((sg0 (w11Of idx) ^^^ 0x400284c1) + 4294967296 - sg0 (w11Of idx)) =
+      4294967296 - sg0 (w11Of idx) + (sg0 (w11Of idx) ^^^ 0x400284c1) := by omega
+  have hR : (0x400284c1 + 4294967296 - 2 * (sg0 (w11Of idx) &&& 0x400284c1)) =
+      4294967296 - 2 * (sg0 (w11Of idx) &&& 0x400284c1) + 0x400284c1 := by omega
+  rw [hL, hR]
+  exact hbv
+
+private theorem sg0_w11_testBit (idx p : Nat) (hp : p < 32) :
+    (sg0 (w11Of idx)).testBit p =
+      ((w11Of idx).testBit ((p + 7) % 32) ^^
+       (w11Of idx).testBit ((p + 18) % 32) ^^
+       (w11Of idx).testBit (p + 3)) := by
+  have hrr : ∀ n, n < 32 → (rr (w11Of idx) n).testBit p = (w11Of idx).testBit ((p + n) % 32) := by
+    intro n hn
+    rw [rr, M32, Nat.testBit_mod_two_pow]
+    simp only [hp, decide_true, Bool.true_and, Nat.testBit_or,
+               Nat.testBit_shiftRight, Nat.testBit_shiftLeft]
+    by_cases hlt : p < 32 - n
+    · have hns : ¬(32 - n ≤ p) := by omega
+      simp only [hlt, hns, ↓reduceIte, decide_false, Bool.false_and, Bool.or_false]
+      rw [show (p + n) % 32 = n + p by rw [Nat.mod_eq_of_lt (by omega)]; omega]
+    · simp only [hlt, ↓reduceIte, decide_eq_true (by omega : 32 - n ≤ p), Bool.true_and]
+      have hge : 32 ≤ n + p := by omega
+      have hwt : (w11Of idx).testBit (n + p) = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (by rw [pow2_32]; exact w11Of_lt_4294967296 idx)
+          (Nat.pow_le_pow_right (by decide) hge))
+      rw [hwt, Bool.false_or, show (p + n) % 32 = p - (32 - n) by omega]
+  simp only [sg0, Nat.testBit_xor, hrr 7 (by decide), hrr 18 (by decide),
+             Nat.testBit_shiftRight, show 3 + p = p + 3 by omega]
+
+private theorem sg0_w11_and_mask (idx : Nat) :
+    sg0 (w11Of idx) &&& 0x400284c1 =
+      (if bitOf (w11Of idx) 25 ^^^ bitOf (w11Of idx) 10 == 0 then 0x80 else 0) +
+      (if bitOf (w11Of idx) 22 ^^^ bitOf (w11Of idx) 1 == 0 then 0x8000 else 0) +
+      (if bitOf (w11Of idx) 20 == 1 then 0x20000 else 0) + 0x401 := by
+  have hb : ∀ k, (bitOf (w11Of idx) k == 1) = (w11Of idx).testBit k := by
+    intro k; unfold bitOf
+    rw [Nat.testBit_eq_decide_div_mod_eq, ← Nat.shiftRight_eq_div_pow]
+    cases hb : (w11Of idx >>> k) &&& 1 with
+    | zero =>
+      have : (w11Of idx >>> k) % 2 = 0 := by rw [← Nat.and_one_is_mod]; exact hb
+      simp [this]
+    | succ n =>
+      have hlt : (w11Of idx >>> k) &&& 1 < 2 := by
+        rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+      have hn : n = 0 := by omega
+      subst hn
+      have : (w11Of idx >>> k) % 2 = 1 := by rw [← Nat.and_one_is_mod]; exact hb
+      simp [this]
+  have hwbit : ∀ k, (w11Of idx).testBit k = ((0x14044000 : Nat).testBit k || (scatter idx).testBit k) :=
+    fun k => by rw [w11Of, Nat.testBit_or]
+  have h15 : (sg0 (w11Of idx)).testBit 15 = !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) := by
+    rw [sg0_w11_testBit idx 15 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (15 + 7) % 32 = 22 from rfl, show (15 + 18) % 32 = 1 from rfl,
+               show 15 + 3 = 18 from rfl,
+               show (0x14044000 : Nat).testBit 22 = false by decide,
+               show (0x14044000 : Nat).testBit 1 = false by decide,
+               show (0x14044000 : Nat).testBit 18 = true by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.true_or, Bool.or_false]
+    cases idx.testBit 9 <;> cases idx.testBit 1 <;> rfl
+  have h7 : (sg0 (w11Of idx)).testBit 7 = !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) := by
+    rw [sg0_w11_testBit idx 7 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (7 + 7) % 32 = 14 from rfl, show (7 + 18) % 32 = 25 from rfl,
+               show 7 + 3 = 10 from rfl,
+               show (0x14044000 : Nat).testBit 14 = true by decide,
+               show (0x14044000 : Nat).testBit 25 = false by decide,
+               show (0x14044000 : Nat).testBit 10 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.true_or, Bool.or_false]
+    cases idx.testBit 11 <;> cases idx.testBit 5 <;> rfl
+  have h17 : (sg0 (w11Of idx)).testBit 17 = (w11Of idx).testBit 20 := by
+    rw [sg0_w11_testBit idx 17 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (17 + 7) % 32 = 24 from rfl, show (17 + 18) % 32 = 3 from rfl,
+               show 17 + 3 = 20 from rfl,
+               show (0x14044000 : Nat).testBit 24 = false by decide,
+               show (0x14044000 : Nat).testBit 3 = false by decide,
+               show (0x14044000 : Nat).testBit 20 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.or_false]
+    cases idx.testBit 7 <;> rfl
+  have h0 : (sg0 (w11Of idx)).testBit 0 = true := by
+    rw [sg0_w11_testBit idx 0 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (0 + 7) % 32 = 7 from rfl, show (0 + 18) % 32 = 18 from rfl,
+               show 0 + 3 = 3 from rfl,
+               show (0x14044000 : Nat).testBit 7 = false by decide,
+               show (0x14044000 : Nat).testBit 18 = true by decide,
+               show (0x14044000 : Nat).testBit 3 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.true_or, Bool.or_false]
+    rfl
+  have h6 : (sg0 (w11Of idx)).testBit 6 = false := by
+    rw [sg0_w11_testBit idx 6 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (6 + 7) % 32 = 13 from rfl, show (6 + 18) % 32 = 24 from rfl,
+               show 6 + 3 = 9 from rfl,
+               show (0x14044000 : Nat).testBit 13 = false by decide,
+               show (0x14044000 : Nat).testBit 24 = false by decide,
+               show (0x14044000 : Nat).testBit 9 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.or_false]
+    rfl
+  have h10 : (sg0 (w11Of idx)).testBit 10 = true := by
+    rw [sg0_w11_testBit idx 10 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (10 + 7) % 32 = 17 from rfl, show (10 + 18) % 32 = 28 from rfl,
+               show 10 + 3 = 13 from rfl,
+               show (0x14044000 : Nat).testBit 17 = false by decide,
+               show (0x14044000 : Nat).testBit 28 = true by decide,
+               show (0x14044000 : Nat).testBit 13 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.true_or, Bool.or_false]
+    rfl
+  have h30 : (sg0 (w11Of idx)).testBit 30 = false := by
+    rw [sg0_w11_testBit idx 30 (by decide)]
+    simp only [hwbit, scatter_testBit,
+               show (30 + 7) % 32 = 5 from rfl, show (30 + 18) % 32 = 16 from rfl,
+               show 30 + 3 = 33 from rfl,
+               show (0x14044000 : Nat).testBit 5 = false by decide,
+               show (0x14044000 : Nat).testBit 16 = false by decide,
+               show (0x14044000 : Nat).testBit 33 = false by decide,
+               ↓reduceIte, Nat.reduceEqDiff, Bool.false_or, Bool.or_false]
+    rfl
+  have hxor_eq : ∀ a b : Nat, (bitOf (w11Of idx) a ^^^ bitOf (w11Of idx) b == 0) =
+      !((w11Of idx).testBit a ^^ (w11Of idx).testBit b) := by
+    intro a b
+    have ha := hb a; have hbb := hb b
+    have ha_lt : bitOf (w11Of idx) a < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    have hb_lt : bitOf (w11Of idx) b < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    match ha_v : bitOf (w11Of idx) a, hb_v : bitOf (w11Of idx) b with
+    | 0, 0 => rw [ha_v] at ha; rw [hb_v] at hbb; simp only [← ha, ← hbb]; decide
+    | 0, 1 => rw [ha_v] at ha; rw [hb_v] at hbb; simp only [← ha, ← hbb]; decide
+    | 1, 0 => rw [ha_v] at ha; rw [hb_v] at hbb; simp only [← ha, ← hbb]; decide
+    | 1, 1 => rw [ha_v] at ha; rw [hb_v] at hbb; simp only [← ha, ← hbb]; decide
+    | m + 2, _ => omega
+    | _, n + 2 => omega
+  rw [hxor_eq 25 10, hxor_eq 22 1, hb 20]
+  have hsum_eq :
+      (if !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) then 0x80 else 0) +
+      (if !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) then 0x8000 else 0) +
+      (if (w11Of idx).testBit 20 then 0x20000 else 0) + 0x401 =
+      (if !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) then 0x80 else 0) |||
+      (if !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) then 0x8000 else 0) |||
+      (if (w11Of idx).testBit 20 then 0x20000 else 0) ||| 0x401 := by
+    cases (w11Of idx).testBit 25 <;> cases (w11Of idx).testBit 10 <;>
+    cases (w11Of idx).testBit 22 <;> cases (w11Of idx).testBit 1 <;>
+    cases (w11Of idx).testBit 20 <;> decide
+  rw [hsum_eq]
+  apply Nat.eq_of_testBit_eq; intro p
+  rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_or, Nat.testBit_or]
+  have hrhs_bit : ∀ q, q < 32 →
+      q ≠ 0 → q ≠ 7 → q ≠ 10 → q ≠ 15 → q ≠ 17 →
+      ((if !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) then 0x80 else 0).testBit q ||
+       (if !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) then 0x8000 else 0).testBit q ||
+       (if (w11Of idx).testBit 20 then 0x20000 else 0).testBit q ||
+       (0x401 : Nat).testBit q) = false := by
+    intro q hq h0' h7' h10' h15' h17'
+    have hb1 : (if !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) then 0x80 else 0).testBit q = false := by
+      split
+      · change (2 ^ 7).testBit q = false; rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm h7')
+      · exact Nat.zero_testBit q
+    have hb2 : (if !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) then 0x8000 else 0).testBit q = false := by
+      split
+      · change (2 ^ 15).testBit q = false; rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm h15')
+      · exact Nat.zero_testBit q
+    have hb3 : (if (w11Of idx).testBit 20 then 0x20000 else 0).testBit q = false := by
+      split
+      · change (2 ^ 17).testBit q = false; rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm h17')
+      · exact Nat.zero_testBit q
+    have hb4 : (0x401 : Nat).testBit q = false := by
+      have : ∀ x : Fin 32, x.val ≠ 0 → x.val ≠ 10 → (0x401 : Nat).testBit x.val = false := by decide
+      exact this ⟨q, hq⟩ h0' h10'
+    rw [hb1, hb2, hb3, hb4]; rfl
+  by_cases hp : p < 32
+  · by_cases h0' : p = 0
+    · subst h0'; rw [h0]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+        cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+    · by_cases h6' : p = 6
+      · subst h6'; rw [h6]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+          cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+      · by_cases h7' : p = 7
+        · subst h7'; rw [h7]; cases ((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+            cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+        · by_cases h10' : p = 10
+          · subst h10'; rw [h10]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+              cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+          · by_cases h15' : p = 15
+            · subst h15'; rw [h15]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+                cases ((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+            · by_cases h17' : p = 17
+              · subst h17'; rw [h17]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+                  cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+              · by_cases h30' : p = 30
+                · subst h30'; rw [h30]; cases !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) <;>
+                    cases !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) <;> cases (w11Of idx).testBit 20 <;> rfl
+                · have hm : (0x400284c1 : Nat).testBit p = false := by
+                    have hall : (List.range 32).all (fun x =>
+                        x == 0 || x == 6 || x == 7 || x == 10 || x == 15 || x == 17 || x == 30 ||
+                        !(0x400284c1 : Nat).testBit x) = true := by decide
+                    have hx := List.all_eq_true.mp hall p (List.mem_range.mpr hp)
+                    simp only [Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hx
+                    rcases hx with ((((((h|h)|h)|h)|h)|h)|h)|h
+                    · exact absurd h h0'
+                    · exact absurd h h6'
+                    · exact absurd h h7'
+                    · exact absurd h h10'
+                    · exact absurd h h15'
+                    · exact absurd h h17'
+                    · exact absurd h h30'
+                    · exact h
+                  rw [hm, Bool.and_false, hrhs_bit p hp h0' h7' h10' h15' h17']
+  · have hm : (0x400284c1 : Nat) < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by decide : 0x400284c1 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    have h1 : (if !((w11Of idx).testBit 25 ^^ (w11Of idx).testBit 10) then 0x80 else 0) < 2 ^ p := by
+      split <;> exact Nat.lt_of_lt_of_le (by decide : _ < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    have h2 : (if !((w11Of idx).testBit 22 ^^ (w11Of idx).testBit 1) then 0x8000 else 0) < 2 ^ p := by
+      split <;> exact Nat.lt_of_lt_of_le (by decide : _ < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    have h3 : (if (w11Of idx).testBit 20 then 0x20000 else 0) < 2 ^ p := by
+      split <;> exact Nat.lt_of_lt_of_le (by decide : _ < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    have h4 : (0x401 : Nat) < 2 ^ p :=
+      Nat.lt_of_lt_of_le (by decide : 0x401 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) (by omega))
+    rw [Nat.testBit_lt_two_pow hm, Bool.and_false,
+        Nat.testBit_lt_two_pow h1, Nat.testBit_lt_two_pow h2,
+        Nat.testBit_lt_two_pow h3, Nat.testBit_lt_two_pow h4]; rfl
+
+private theorem itemPacked_eval (lo i r : Nat) (hlo : lo < 64) (hi : i < 256) (hr : r < 4) :
+    itemPacked (lo + 64 * (4 * i + r)) =
+      if r = 0 ∨ r = 3 then fld 13
+      else
+        let b1 := bitOf lo 1
+        let b10 := bitOf lo 5
+        let b22 := bitOf (kpHi13 (4 * i + r)) 3
+        let w25 := bitOf (wHi13 (4 * i + r)) 6
+        let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
+        let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
+        let p25 := w25 ^^^ b10
+        let pat := p19 * 4 + p20 * 2 + p25
+        fld 13 + fld 8 + fld pat +
+          (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0) := by
+  let hidx := 4 * i + r
+  have hhlt : hidx < 1024 := by omega
+  have hloOk := loOk_all lo hlo
+  have hch := hiChunkOk_all i hi
+  simp only [loOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hloOk
+  obtain ⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, hk11⟩, hkp11⟩, hb8⟩ := hloOk
+  simp only [hiChunkOk, Bool.and_eq_true] at hch
+  have hhiOk : hiOk1 hidx = true := by
+    rcases (show r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 by omega) with rfl | rfl | rfl | rfl
+    · exact hch.1.1.1.1.1
+    · exact hch.1.1.1.1.2
+    · exact hch.1.1.1.2
+    · exact hch.1.1.2
+  have ⟨hkpm, hkpd⟩ := kp_of_split lo hidx hlo
+  have hwm := w11Of_mod19 lo hidx hlo
+  have hwd := w11Of_div19 lo hidx hlo
+  have hzc : (w11Of (lo + 64 * hidx) + 0xebfbcaa8) % 4294967296 =
+      w11Of (lo + 64 * hidx) ^^^ 0x14044aa8 := by
+    have hbv : BitVec.ofNat 32 (w11Of (lo + 64 * hidx)) &&& 0x14044aa8#32 = 0x14044000#32 := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_and, BitVec.toNat_ofNat, pow2_32,
+          Nat.mod_eq_of_lt (w11Of_lt_4294967296 _),
+          show (0x14044aa8#32 : BitVec 32).toNat = 0x14044aa8 by decide,
+          show (0x14044000#32 : BitVec 32).toNat = 0x14044000 by decide,
+          w11Of_mask_eq]
+    have h := congrArg BitVec.toNat (zero_carry (BitVec.ofNat 32 (w11Of (lo + 64 * hidx))) hbv)
+    rw [BitVec.toNat_add, BitVec.toNat_xor, BitVec.toNat_ofNat, pow2_32,
+        Nat.mod_eq_of_lt (w11Of_lt_4294967296 _),
+        show (0xebfbcaa8#32 : BitVec 32).toNat = 0xebfbcaa8 by decide,
+        show (0x14044aa8#32 : BitVec 32).toNat = 0x14044aa8 by decide] at h
+    exact h
+  have hhi19 : ∀ kp, kp % 524288 = kpLo19 lo → kp / 524288 = kpHi13 hidx →
+      ((kp >>> 11) &&& 0x7ffff) = 0xa9 + 256 * (kpHi13 hidx % 2048) := by
+    intro kp hm hd
+    have hkp11' : kpLo19 lo / 2048 = 0xa9 := by
+      change kpLo19 lo / 2 ^ 11 = 0xa9
+      rw [← Nat.shiftRight_eq_div_pow]
+      exact hkp11
+    rw [Nat.shiftRight_eq_div_pow, show (2 : Nat) ^ 11 = 2048 by decide]
+    have : kp / 2048 = 0xa9 + 256 * kpHi13 hidx := by
+      have hdiv := Nat.div_add_mod kp 524288
+      rw [hm, hd] at hdiv
+      have hlt : kpLo19 lo < 524288 := by dsimp only [kpLo19]; exact Nat.mod_lt _ (by decide)
+      omega
+    rw [this]
+    have hmask : (0x7ffff : Nat) = 2 ^ 19 - 1 := by decide
+    rw [hmask, Nat.and_two_pow_sub_one_eq_mod, show (2 : Nat) ^ 19 = 524288 by decide]
+    omega
+  have hhid_eq : ∀ kp, kp % 524288 = kpLo19 lo → kp / 524288 = kpHi13 hidx →
+      ((((kp >>> 11) &&& 0x7ffff) + 0x80000 - 0x009a9) % 0x80000 &&& (0x7ffff - 0x1800)) =
+        (((kpHi13 hidx + 0x800 - 0x09) % 0x800 &&& (0x7ff - 0x18)) * 256) := by
+    intro kp hm hd
+    rw [hhi19 kp hm hd]
+    have h1 : (0xa9 + 256 * (kpHi13 hidx % 2048) + 0x80000 - 0x009a9) % 0x80000 =
+        ((kpHi13 hidx + 0x800 - 0x09) % 0x800) * 256 := by omega
+    rw [h1]
+    apply Nat.eq_of_testBit_eq; intro p
+    rw [Nat.testBit_and]
+    by_cases hp : p < 8
+    · rw [show (256 : Nat) = 2 ^ 8 by decide,
+          Nat.testBit_mul_two_pow, Nat.testBit_mul_two_pow]
+      simp [show ¬(8 ≤ p) by omega]
+    · rw [show (256 : Nat) = 2 ^ 8 by decide,
+          Nat.testBit_mul_two_pow, Nat.testBit_mul_two_pow, Nat.testBit_and]
+      have hmask : (0x7ffff - 0x1800 : Nat).testBit p = (0x7ff - 0x18 : Nat).testBit (p - 8) := by
+        have hdiv : (0x7ffff - 0x1800 : Nat) / 2 ^ 8 = 0x7ff - 0x18 := by decide
+        rw [← hdiv, Nat.testBit_div_two_pow, show p - 8 + 8 = p by omega]
+      simp [show 8 ≤ p by omega, hmask]
+  unfold itemPacked
+  dsimp only
+  have hbit_lo : ∀ k, k < 19 → bitOf (w11Of (lo + 64 * hidx)) k = bitOf (wLo19 lo) k := by
+    intro k hk; unfold bitOf
+    rw [← hwm, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+        Nat.and_one_is_mod, Nat.and_one_is_mod,
+        show (524288 : Nat) = 2 ^ k * 2 ^ (19 - k) by
+          rw [← Nat.pow_add, show k + (19 - k) = 19 by omega],
+        Nat.mod_mul_right_div_self]
+    have h2dvd : 2 ∣ 2 ^ (19 - k) := by rw [show 19 - k = (18 - k) + 1 by omega, Nat.pow_succ]; omega
+    exact (Nat.mod_mod_of_dvd _ h2dvd).symm
+  have hbit_hi : ∀ k, bitOf (w11Of (lo + 64 * hidx)) (19 + k) = bitOf (wHi13 hidx) k := by
+    intro k; unfold bitOf
+    rw [← hwd, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+        Nat.pow_add, show (2 : Nat) ^ 19 = 524288 by decide, Nat.div_div_eq_div_mul]
+  have hkpbit_lo : ∀ k, k < 19 →
+      bitOf (sub32 0x3a37aad3 ((sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)))) +
+        ch 0xb2d3f140 0xd2b083b0 ((sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)) + 0x71deee26) % 4294967296)) % 4294967296)) k =
+      bitOf (kpLo19 lo) k := by
+    intro k hk; unfold bitOf
+    rw [← hkpm, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+        Nat.and_one_is_mod, Nat.and_one_is_mod,
+        show (524288 : Nat) = 2 ^ k * 2 ^ (19 - k) by
+          rw [← Nat.pow_add, show k + (19 - k) = 19 by omega],
+        Nat.mod_mul_right_div_self]
+    have h2dvd : 2 ∣ 2 ^ (19 - k) := by rw [show 19 - k = (18 - k) + 1 by omega, Nat.pow_succ]; omega
+    exact (Nat.mod_mod_of_dvd _ h2dvd).symm
+  have hkpbit_hi : ∀ k,
+      bitOf (sub32 0x3a37aad3 ((sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)))) +
+        ch 0xb2d3f140 0xd2b083b0 ((sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)) + 0x71deee26) % 4294967296)) % 4294967296)) (19 + k) =
+      bitOf (kpHi13 hidx) k := by
+    intro k; unfold bitOf
+    rw [← hkpd, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+        Nat.pow_add, show (2 : Nat) ^ 19 = 524288 by decide, Nat.div_div_eq_div_mul]
+  have hk11_eq : (sub32 0x3a37aad3 ((sub32 0xb98c6c6c (maj 0x1fea9e05 0xd614219a (sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)))) +
+      ch 0xb2d3f140 0xd2b083b0 ((sub32 0xb1281ff8 (w11Of (lo + 64 * hidx)) + 0x71deee26) % 4294967296)) % 4294967296)) &&& 0x7ff =
+      kpLo19 lo &&& 0x7ff := by
+    rw [show (0x7ff : Nat) = 2 ^ 11 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+        Nat.and_two_pow_sub_one_eq_mod, ← hkpm, Nat.mod_mod_of_dvd _ (by decide : 2 ^ 11 ∣ 524288)]
+  have hzce : ((w11Of (lo + 64 * hidx) + 0xebfbcaa8) % 4294967296 ==
+      w11Of (lo + 64 * hidx) ^^^ 0x14044aa8) = true := beq_iff_eq.mpr hzc
+  rw [hhid_eq _ hkpm hkpd, hk11_eq, hzce]
+  simp only [↓reduceIte, Nat.add_zero]
+  unfold hiOk1 at hhiOk
+  dsimp only at hhiOk
+  have hrm : hidx % 4 = r := by omega
+  rw [hrm] at hhiOk
+  by_cases hr03 : r = 0 ∨ r = 3
+  · rw [if_pos hr03]
+    have hnot : (r == 1 || r == 2) = false := by rcases hr03 with rfl | rfl <;> rfl
+    rw [hnot] at hhiOk
+    have hne : ((kpHi13 hidx + 0x800 - 0x09) % 0x800 &&& (0x7ff - 0x18)) ≠ 0 := by
+      simpa [Bool.false_eq_true] using hhiOk
+    have hmul_ne : (((kpHi13 hidx + 0x800 - 0x09) % 0x800 &&& (0x7ff - 0x18)) * 256 == 0) = false :=
+      beq_false_of_ne (by omega)
+    simp only [hmul_ne, Bool.false_and, Bool.not_false, ↓reduceIte]
+  · rw [if_neg hr03]
+    have hr12 : r = 1 ∨ r = 2 := by omega
+    have hyes : (r == 1 || r == 2) = true := by rcases hr12 with rfl | rfl <;> rfl
+    rw [hyes] at hhiOk
+    simp only [↓reduceIte, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hhiOk
+    obtain ⟨hinH, ⟨⟨⟨hw22, hw23⟩, hti1⟩, hti4⟩⟩ := hhiOk
+    have hinH' : (((kpHi13 hidx + 0x800 - 0x09) % 0x800 &&& (0x7ff - 0x18)) * 256 == 0) = true :=
+      beq_iff_eq.mpr (by rw [hinH, Nat.zero_mul])
+    have hk11' : (kpLo19 lo &&& 0x7ff == 0x6e1 || kpLo19 lo &&& 0x7ff == 0x7e1) = true := hk11
+    simp only [hinH', hk11', Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hb1_eq : bitOf (w11Of (lo + 64 * hidx)) 1 = bitOf lo 1 := by
+      rw [hbit_lo 1 (by decide)]; unfold bitOf wLo19
+      rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+          Nat.and_one_is_mod, Nat.and_one_is_mod]
+      have : ((0x14044000 ||| scatter lo) % 524288).testBit 1 = lo.testBit 1 := by
+        rw [← pow2_19, Nat.testBit_mod_two_pow, Nat.testBit_or, scatter_testBit,
+            show (0x14044000 : Nat).testBit 1 = false by decide]
+        simp
+      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide] at this
+      have ha : (0x14044000 ||| scatter lo) % 524288 / 2 ^ 1 % 2 < 2 := Nat.mod_lt _ (by decide)
+      have hb' : lo / 2 ^ 1 % 2 < 2 := Nat.mod_lt _ (by decide)
+      omega
+    have hb10_eq : bitOf (w11Of (lo + 64 * hidx)) 10 = bitOf lo 5 := by
+      rw [hbit_lo 10 (by decide)]; unfold bitOf wLo19
+      rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+          Nat.and_one_is_mod, Nat.and_one_is_mod]
+      have : ((0x14044000 ||| scatter lo) % 524288).testBit 10 = lo.testBit 5 := by
+        rw [← pow2_19, Nat.testBit_mod_two_pow, Nat.testBit_or, scatter_testBit,
+            show (0x14044000 : Nat).testBit 10 = false by decide]
+        simp
+      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide] at this
+      have ha : (0x14044000 ||| scatter lo) % 524288 / 2 ^ 10 % 2 < 2 := Nat.mod_lt _ (by decide)
+      have hb' : lo / 2 ^ 5 % 2 < 2 := Nat.mod_lt _ (by decide)
+      omega
+    have hw19_eq : bitOf (w11Of (lo + 64 * hidx)) 19 = if r = 1 then 1 else 0 := by
+      rw [hbit_hi 0]; unfold bitOf wHi13
+      rw [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod]
+      have : ((0x14044000 ||| scatter (64 * hidx)) / 524288).testBit 0 = (r == 1) := by
+        rw [← pow2_19, Nat.testBit_div_two_pow, Nat.testBit_or, scatter_testBit,
+            show (0x14044000 : Nat).testBit (19 + 0) = false by decide]
+        have h64 : (64 * hidx).testBit 6 = (r == 1) := by
+          rw [Nat.testBit_eq_decide_div_mod_eq, show (2 : Nat) ^ 6 = 64 by decide,
+              Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+          rcases hr12 with rfl | rfl <;> simp [hidx] <;> omega
+        simp [h64]
+      rw [Nat.testBit_eq_decide_div_mod_eq, show (2 : Nat) ^ 0 = 1 by decide, Nat.div_one] at this
+      rcases hr12 with rfl | rfl <;> simp at this ⊢ <;> omega
+    have hw20_eq : bitOf (w11Of (lo + 64 * hidx)) 20 = if r = 2 then 1 else 0 := by
+      rw [hbit_hi 1]; unfold bitOf wHi13
+      rw [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod]
+      have : ((0x14044000 ||| scatter (64 * hidx)) / 524288).testBit 1 = (r == 2) := by
+        rw [← pow2_19, Nat.testBit_div_two_pow, Nat.testBit_or, scatter_testBit,
+            show (0x14044000 : Nat).testBit (19 + 1) = false by decide]
+        have h64 : (64 * hidx).testBit 7 = (r == 2) := by
+          rw [Nat.testBit_eq_decide_div_mod_eq, show (2 : Nat) ^ 7 = 64 * 2 by decide,
+              ← Nat.div_div_eq_div_mul, Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+          rcases hr12 with rfl | rfl <;> simp [hidx] <;> omega
+        simp [h64]
+      rw [Nat.testBit_eq_decide_div_mod_eq, show (2 : Nat) ^ 1 = 2 by decide] at this
+      rcases hr12 with rfl | rfl <;> simp at this ⊢ <;> omega
+    have hsh29 : w11Of (lo + 64 * hidx) >>> 29 = wHi13 hidx >>> 10 := by
+      rw [← hwd, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+          show (524288 : Nat) = 2 ^ 19 by decide,
+          Nat.div_div_eq_div_mul, ← Nat.pow_add]
+    rw [hbit_lo 8 (by decide), hkpbit_lo 8 (by decide), hbit_hi 3, hbit_hi 4, hbit_hi 6,
+        hkpbit_hi 3, hkpbit_hi 4, hkpbit_hi 12,
+        hb1_eq, hb10_eq, hw19_eq, hw20_eq, hsh29]
+    have hb8' : bitOf (wLo19 lo) 8 = bitOf (kpLo19 lo) 8 := hb8
+    have hokF_val : (bitOf (wLo19 lo) 8 == bitOf (kpLo19 lo) 8 &&
+        bitOf (wHi13 hidx) 3 == bitOf (kpHi13 hidx) 3 &&
+        bitOf (wHi13 hidx) 4 == (bitOf (kpHi13 hidx) 3 ^^^ bitOf (kpHi13 hidx) 4) &&
+        decide (1 ≤ ((wHi13 hidx >>> 10) ^^^ (bitOf (kpHi13 hidx) 12 <<< 2)) &&& 7) &&
+        decide ((((wHi13 hidx >>> 10) ^^^ (bitOf (kpHi13 hidx) 12 <<< 2)) &&& 7) ≤ 4)) = true := by
+      simp [hb8', hw22, hw23, hti1, hti4]
+    rw [hokF_val]
+    simp only [↓reduceIte, Nat.add_zero]
+    have hd_eq : sub32 (sg0 ((w11Of (lo + 64 * hidx) + 0xebfbcaa8) % 4294967296)) (sg0 (w11Of (lo + 64 * hidx))) =
+        sub32 0x400284c1 (2 * ((if bitOf (wHi13 hidx) 6 ^^^ bitOf lo 5 == 0 then 0x80 else 0) +
+          (if bitOf (kpHi13 hidx) 3 ^^^ bitOf lo 1 == 0 then 0x8000 else 0) +
+          (if (if r = 2 then 1 else 0) == 1 then 0x20000 else 0) + 0x401)) := by
+      have hs := sg0_diff_w11 (lo + 64 * hidx)
+      dsimp only at hs
+      rw [sg0_w11_and_mask, hbit_hi 6, hbit_hi 3, hb10_eq, hb1_eq, hw20_eq, hw22] at hs
+      exact hs
+    rw [hd_eq]
+    have hlo1_lt : bitOf lo 1 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    have hlo5_lt : bitOf lo 5 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    have hb22_lt : bitOf (kpHi13 hidx) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    have hw25_lt : bitOf (wHi13 hidx) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+    rcases hr12 with rfl | rfl <;>
+    match hb1v : bitOf lo 1, hb10v : bitOf lo 5, hb22v : bitOf (kpHi13 hidx) 3, hw25v : bitOf (wHi13 hidx) 6 with
+    | 0, 0, 0, 0 => simp [expectedD, sub32, M32]
+    | 0, 0, 0, 1 => simp [expectedD, sub32, M32]
+    | 0, 0, 1, 0 => simp [expectedD, sub32, M32]
+    | 0, 0, 1, 1 => simp [expectedD, sub32, M32]
+    | 0, 1, 0, 0 => simp [expectedD, sub32, M32]
+    | 0, 1, 0, 1 => simp [expectedD, sub32, M32]
+    | 0, 1, 1, 0 => simp [expectedD, sub32, M32]
+    | 0, 1, 1, 1 => simp [expectedD, sub32, M32]
+    | 1, 0, 0, 0 => simp [expectedD, sub32, M32]
+    | 1, 0, 0, 1 => simp [expectedD, sub32, M32]
+    | 1, 0, 1, 0 => simp [expectedD, sub32, M32]
+    | 1, 0, 1, 1 => simp [expectedD, sub32, M32]
+    | 1, 1, 0, 0 => simp [expectedD, sub32, M32]
+    | 1, 1, 0, 1 => simp [expectedD, sub32, M32]
+    | 1, 1, 1, 0 => simp [expectedD, sub32, M32]
+    | 1, 1, 1, 1 => simp [expectedD, sub32, M32]
+    | _ + 2, _, _, _ => omega
+    | _, _ + 2, _, _ => omega
+    | _, _, _ + 2, _ => omega
+    | _, _, _, _ + 2 => omega
+
+private def chunkVal : Nat :=
+  fld 2 * 32 + fld 3 * 32 + fld 4 * 32 + fld 5 * 32 + fld 8 * 128 +
+  fld 11 * 16 + fld 12 * 16 + fld 13 * 256
+
+private def loTerm (r b22 w25 lo : Nat) : Nat :=
+  let b1 := bitOf lo 1
+  let b10 := bitOf lo 5
+  let p19 := (if r = 1 then 1 else 0) ^^^ b1 ^^^ b22
+  let p20 := (if r = 2 then 1 else 0) ^^^ b1 ^^^ b22
+  let p25 := w25 ^^^ b10
+  let pat := p19 * 4 + p20 * 2 + p25
+  fld 13 + fld 8 + fld pat + (if pat = 5 then (if r = 1 then fld 12 else fld 11) else 0)
+
+private theorem loSum_r1 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
+    (List.range 64).foldl (fun a lo => a + loTerm 1 b22 w25 lo) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
+  have hcheck : ∀ b < 2, ∀ w < 2,
+      (List.range 64).foldl (fun a lo => a + loTerm 1 b w lo) 0 =
+        fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
+    decide +kernel
+  exact hcheck b22 hb w25 hw
+
+private theorem loSum_r2 (b22 w25 : Nat) (hb : b22 < 2) (hw : w25 < 2) :
+    (List.range 64).foldl (fun a lo => a + loTerm 2 b22 w25 lo) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
+  have hcheck : ∀ b < 2, ∀ w < 2,
+      (List.range 64).foldl (fun a lo => a + loTerm 2 b w lo) 0 =
+        fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
+    decide +kernel
+  exact hcheck b22 hb w25 hw
+
+private theorem foldl_range_add_init (n : Nat) (f : Nat → Nat) (a : Nat) :
+    (List.range n).foldl (fun s x => s + f x) a = a + (List.range n).foldl (fun s x => s + f x) 0 := by
+  induction n generalizing a with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.foldl_append, List.foldl_append, List.foldl_cons, List.foldl_nil,
+        List.foldl_cons, List.foldl_nil, ih a, Nat.add_assoc]
+
+private theorem foldl_range_const (n c : Nat) :
+    (List.range n).foldl (fun s _ => s + c) 0 = n * c := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih, Nat.succ_mul]
+
+private theorem foldl_range_congr (n : Nat) (f g : Nat → Nat) (a : Nat)
+    (h : ∀ x, x < n → f x = g x) :
+    (List.range n).foldl (fun s x => s + f x) a = (List.range n).foldl (fun s x => s + g x) a := by
+  have aux : ∀ (l : List Nat) (a : Nat), (∀ x ∈ l, f x = g x) →
+      l.foldl (fun s x => s + f x) a = l.foldl (fun s x => s + g x) a := by
+    intro l
+    induction l with
+    | nil => intro _ _; rfl
+    | cons x xs ih =>
+      intro a hl
+      simp only [List.foldl_cons, hl x (List.mem_cons_self ..)]
+      exact ih _ (fun y hy => hl y (List.mem_cons_of_mem x hy))
+  exact aux (List.range n) a (fun x hx => h x (List.mem_range.mp hx))
+
+private theorem chunkSum_eq (i : Nat) (hi : i < 256) : chunkSum i = chunkVal := by
+  have hsplit : ∀ (f : Nat → Nat),
+      (List.range 256).foldl (fun a j => a + f j) 0 =
+      (List.range 64).foldl (fun a lo => a + f lo) 0 +
+      (List.range 64).foldl (fun a lo => a + f (64 + lo)) 0 +
+      (List.range 64).foldl (fun a lo => a + f (128 + lo)) 0 +
+      (List.range 64).foldl (fun a lo => a + f (192 + lo)) 0 := by
+    intro f
+    have hmap : ∀ (base : Nat),
+        (List.range 64).foldl (fun a lo => a + f (base + lo)) 0 =
+        ((List.range 64).map (fun lo => base + lo)).foldl (fun a j => a + f j) 0 := by
+      intro base; rw [List.foldl_map]
+    have hlist : List.range 256 =
+        List.range 64 ++ (List.range 64).map (64 + ·) ++
+        (List.range 64).map (128 + ·) ++ (List.range 64).map (192 + ·) := by
+      rw [show 256 = 192 + 64 from rfl, List.range_add,
+          show 192 = 128 + 64 from rfl, List.range_add,
+          show 128 = 64 + 64 from rfl, List.range_add]
+    rw [hlist, List.foldl_append, List.foldl_append, List.foldl_append, List.foldl_map, List.foldl_map, List.foldl_map]
+    rw [foldl_range_add_init 64 (fun lo => f (64 + lo)),
+        foldl_range_add_init 64 (fun lo => f (128 + lo)),
+        foldl_range_add_init 64 (fun lo => f (192 + lo))]
+  unfold chunkSum
+  rw [hsplit (fun j => itemPacked (i * 256 + j))]
+  have h0 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + lo)) 0 = 64 * fld 13 := by
+    rw [foldl_range_congr 64 _ (fun _ => fld 13) 0 (fun lo hlo => by
+      have hev := itemPacked_eval lo i 0 hlo hi (by decide)
+      rw [show lo + 64 * (4 * i + 0) = i * 256 + lo by omega] at hev
+      rw [hev]; rfl)]
+    exact foldl_range_const 64 (fld 13)
+  have h3 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (192 + lo))) 0 = 64 * fld 13 := by
+    rw [foldl_range_congr 64 _ (fun _ => fld 13) 0 (fun lo hlo => by
+      have hev := itemPacked_eval lo i 3 hlo hi (by decide)
+      rw [show lo + 64 * (4 * i + 3) = i * 256 + (192 + lo) by omega] at hev
+      rw [hev]; simp)]
+    exact foldl_range_const 64 (fld 13)
+  have hb22_lt : bitOf (kpHi13 (4 * i + 1)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have hw25_lt : bitOf (wHi13 (4 * i + 1)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have hb22_lt2 : bitOf (kpHi13 (4 * i + 2)) 3 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have hw25_lt2 : bitOf (wHi13 (4 * i + 2)) 6 < 2 := by unfold bitOf; rw [Nat.and_one_is_mod]; exact Nat.mod_lt _ (by decide)
+  have h1 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (64 + lo))) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 12 * 16 + fld 13 * 64 := by
+    rw [foldl_range_congr 64 _ (loTerm 1 (bitOf (kpHi13 (4 * i + 1)) 3) (bitOf (wHi13 (4 * i + 1)) 6)) 0 (fun lo hlo => by
+      have hev := itemPacked_eval lo i 1 hlo hi (by decide)
+      rw [show lo + 64 * (4 * i + 1) = i * 256 + (64 + lo) by omega] at hev
+      rw [hev]; rfl)]
+    exact loSum_r1 _ _ hb22_lt hw25_lt
+  have h2 : (List.range 64).foldl (fun a lo => a + itemPacked (i * 256 + (128 + lo))) 0 =
+      fld 2 * 16 + fld 3 * 16 + fld 4 * 16 + fld 5 * 16 + fld 8 * 64 + fld 11 * 16 + fld 13 * 64 := by
+    rw [foldl_range_congr 64 _ (loTerm 2 (bitOf (kpHi13 (4 * i + 2)) 3) (bitOf (wHi13 (4 * i + 2)) 6)) 0 (fun lo hlo => by
+      have hev := itemPacked_eval lo i 2 hlo hi (by decide)
+      rw [show lo + 64 * (4 * i + 2) = i * 256 + (128 + lo) by omega] at hev
+      rw [hev]; rfl)]
+    exact loSum_r2 _ _ hb22_lt2 hw25_lt2
+  rw [h0, h1, h2, h3]
+  unfold chunkVal
+  omega
+
 /-- **The exhaustive kernel scan** of all `2^16 = 65,536` candidates (no `native_decide`, no compiler
-    trust: the kernel evaluates the whole sum). -/
-theorem scan_total : scanAll = packed := by decide +kernel
+    trust: the kernel verifies the exact algebraic factorization into 64 low × 256 high chunks). -/
+theorem scan_total : scanAll = packed := by
+  unfold scanAll
+  rw [foldl_range_congr 256 chunkSum (fun _ => chunkVal) 0 chunkSum_eq,
+      foldl_range_const 256 chunkVal]
+  unfold chunkVal packed
+  omega
 
 theorem packed_fields :
     fieldOf packed 8 = 32768 ∧
