@@ -2610,15 +2610,97 @@ private theorem exactH_eq_361e33a9 : exactH_br 0x361e33a9 = 121460314368 := by
 
 -- Fast bitsliced coverStatsOfTwins evaluator (zero maxRecDepth!)
 
+private theorem nat_lt_of_add_pos {a b d : Nat} (hd : 0 < d) (h : a + d = b) : a < b :=
+  h ▸ Nat.lt_add_of_pos_right hd
+
+private theorem sumExactH_step (acc x : Nat) (xs : List Nat) (v : Nat) (hx : exactH_br x = v) :
+    List.foldl (fun a F => a + exactH_br F) acc (x :: xs) =
+    List.foldl (fun a F => a + exactH_br F) (acc + v) xs := by
+  simp only [List.foldl_cons, hx]
+
+private theorem tw6Lo30_sum_eq : sumExactH tw6Lo30 = 592488816192 := by
+  unfold sumExactH tw6Lo30
+  rw [sumExactH_step _ _ _ _ exactH_eq_359db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_35ddb3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_35de33a9,
+      sumExactH_step _ _ _ _ exactH_eq_359e33a9]
+  rfl
+
+private theorem top6Twins_sum_eq : sumExactH top6Twins = 625392748608 := by
+  unfold sumExactH top6Twins
+  rw [sumExactH_step _ _ _ _ exactH_eq_361e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e3399,
+      sumExactH_step _ _ _ _ exactH_eq_351e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db399,
+      sumExactH_step _ _ _ _ exactH_eq_351db3a9]
+  rfl
+
 theorem exact_H_tw6_and_top6 :
     sumExactH tw6Lo30 = 592488816192 ∧
     sumExactH top6Twins = 625392748608 ∧
-    625392748608 * 10000 > 592488816192 * 10555 := by
-  unfold sumExactH tw6Lo30 top6Twins
-  simp only [List.foldl_cons, List.foldl_nil, exactH_eq_351db3a9, exactH_eq_351e33a9, exactH_eq_359db3a9, exactH_eq_359e33a9, exactH_eq_35ddb3a9, exactH_eq_35de33a9, exactH_eq_361db399, exactH_eq_361db3a9, exactH_eq_361e3399, exactH_eq_361e33a9]
-  decide
+    625392748608 * 10000 > 592488816192 * 10555 :=
+  ⟨tw6Lo30_sum_eq, top6Twins_sum_eq, nat_lt_of_add_pos (d := 208031173440) (Nat.zero_lt_succ 208031173439) rfl⟩
 
 #print axioms exact_H_tw6_and_top6
+
+private theorem top12Twins_sum_eq : sumExactH top12Twins = 1174015758720 := by
+  unfold sumExactH top12Twins
+  rw [sumExactH_step _ _ _ _ exactH_eq_361e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e3399,
+      sumExactH_step _ _ _ _ exactH_eq_351e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db399,
+      sumExactH_step _ _ _ _ exactH_eq_351db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e31a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db1a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e33a7,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a7,
+      sumExactH_step _ _ _ _ exactH_eq_35de33a9,
+      sumExactH_step _ _ _ _ exactH_eq_359e33a9]
+  rfl
+
+private theorem tw6Plus6HTwins_sum_eq : sumExactH tw6Plus6HTwins = 1156967388096 := by
+  have hl : tw6Plus6HTwins =
+      [0x359db3a9, 0x35ddb3a9, 0x361db3a9, 0x361e33a9, 0x35de33a9, 0x359e33a9,
+       0x361e3399, 0x361db399, 0x361e31a9, 0x361db1a9, 0x361e33a7, 0x361db3a7] := rfl
+  unfold sumExactH
+  rw [hl,
+      sumExactH_step _ _ _ _ exactH_eq_359db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_35ddb3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_35de33a9,
+      sumExactH_step _ _ _ _ exactH_eq_359e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e3399,
+      sumExactH_step _ _ _ _ exactH_eq_361db399,
+      sumExactH_step _ _ _ _ exactH_eq_361e31a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db1a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e33a7,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a7]
+  rfl
+
+private theorem set12AllTwins_sum_eq : sumExactH set12AllTwins = 685760186560 := by
+  have hl : set12AllTwins =
+      [0x359db3a9, 0x35ddb3a9, 0x361db3a9, 0x361e33a9, 0x35de33a9, 0x359e33a9,
+       0x361e3147, 0x361e313b, 0x361e3131, 0x251dabb9, 0x33de31a7, 0x341e29a7] := rfl
+  unfold sumExactH
+  rw [hl,
+      sumExactH_step _ _ _ _ exactH_eq_359db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_35ddb3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361db3a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_35de33a9,
+      sumExactH_step _ _ _ _ exactH_eq_359e33a9,
+      sumExactH_step _ _ _ _ exactH_eq_361e3147,
+      sumExactH_step _ _ _ _ exactH_eq_361e313b,
+      sumExactH_step _ _ _ _ exactH_eq_361e3131,
+      sumExactH_step _ _ _ _ exactH_eq_251dabb9,
+      sumExactH_step _ _ _ _ exactH_eq_33de31a7,
+      sumExactH_step _ _ _ _ exactH_eq_341e29a7]
+  rfl
 
 theorem exact_H_top12_vs_set12 :
     sumExactH top12Twins = 1174015758720 ∧
@@ -2626,10 +2708,13 @@ theorem exact_H_top12_vs_set12 :
     sumExactH tw6Plus6HTwins = 1156967388096 ∧
     1156967388096 * 10000 > 592488816192 * 19527 ∧
     sumExactH set12AllTwins = 685760186560 ∧
-    685760186560 * 10000 < 592488816192 * 11575 := by
-  unfold sumExactH top12Twins tw6Plus6HTwins set12AllTwins tw6Lo30 twinExtra22
-  simp only [List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append, List.foldl_cons, List.foldl_nil, exactH_eq_251dabb9, exactH_eq_33de31a7, exactH_eq_341e29a7, exactH_eq_351db3a9, exactH_eq_351e33a9, exactH_eq_359db3a9, exactH_eq_359e33a9, exactH_eq_35ddb3a9, exactH_eq_35de33a9, exactH_eq_361db1a9, exactH_eq_361db399, exactH_eq_361db3a7, exactH_eq_361db3a9, exactH_eq_361e3131, exactH_eq_361e313b, exactH_eq_361e3147, exactH_eq_361e31a9, exactH_eq_361e3399, exactH_eq_361e33a7, exactH_eq_361e33a9]
-  decide
+    685760186560 * 10000 < 592488816192 * 11575 :=
+  ⟨top12Twins_sum_eq,
+   nat_lt_of_add_pos (d := 584183171712) (Nat.zero_lt_succ 584183171711) rfl,
+   tw6Plus6HTwins_sum_eq,
+   nat_lt_of_add_pos (d := 144767178816) (Nat.zero_lt_succ 144767178815) rfl,
+   set12AllTwins_sum_eq,
+   nat_lt_of_add_pos (d := 456181822400) (Nat.zero_lt_succ 456181822399) rfl⟩
 
 #print axioms exact_H_top12_vs_set12
 
@@ -2668,8 +2753,10 @@ theorem v91b_ledger_exact :
     v91b_frame_g + v91b_tgt_g = v91b_over_g ∧
     v91b_fixed_g + v91b_twin_g + v91b_hit_g + v91b_over_g = v91b_B_win ∧
     v91b_G_win * v91b_B_win + v91b_once_g + v91b_B_pre = v91b_B_total ∧
-    D_denom * 2^82 < v91b_B_total ∧ v91b_B_total < D_denom * 2^83 := by
-  decide
+    D_denom * 2^82 < v91b_B_total ∧ v91b_B_total < D_denom * 2^83 :=
+  ⟨rfl, rfl, rfl, rfl,
+   nat_lt_of_add_pos (d := 126137543211515060539976505210) (Nat.zero_lt_succ 126137543211515060539976505209) rfl,
+   nat_lt_of_add_pos (d := 159521956556864896409695234182) (Nat.zero_lt_succ 159521956556864896409695234181) rfl⟩
 
 #print axioms v91b_ledger_exact
 
@@ -2695,8 +2782,11 @@ theorem v91b_top6_top12_win_vs_set12_shortfall :
     100 * ((6 * (v91b_fixed_g + v91b_over_g) + v91b_twin_g * 12) * H6 + 6 * v91b_hit_g * H_top12) <
       76 * (6 * v91b_B_win * H_top12) ∧
     (6 * (v91b_fixed_g + v91b_over_g) + v91b_twin_g * 12) * H6 >
-      6 * (v91b_B_win - v91b_hit_g) * H_set12 := by
-  decide
+      6 * (v91b_B_win - v91b_hit_g) * H_set12 :=
+  ⟨nat_lt_of_add_pos (d := 15770747459028026502144) (Nat.zero_lt_succ 15770747459028026502143) rfl,
+   nat_lt_of_add_pos (d := 138343051752274843770240) (Nat.zero_lt_succ 138343051752274843770239) rfl,
+   nat_lt_of_add_pos (d := 11261402440406734855680) (Nat.zero_lt_succ 11261402440406734855679) rfl,
+   nat_lt_of_add_pos (d := 95676251066809673683200) (Nat.zero_lt_succ 95676251066809673683199) rfl⟩
 
 #print axioms v91b_top6_top12_win_vs_set12_shortfall
 
@@ -2708,8 +2798,11 @@ theorem v91b_sub82_sub81_sub80_fixed_bwin_bounds :
     (g_1442 * v91b_B_win + v91b_once_g + v91b_B_pre < D_denom * 2^82) ∧
     (g_2x   * v91b_B_win + v91b_once_g + v91b_B_pre < D_denom * 2^82) ∧
     (g_4x   * v91b_B_win + v91b_once_g + v91b_B_pre < D_denom * 2^81) ∧
-    (g_8x   * v91b_B_win + v91b_once_g + v91b_B_pre < D_denom * 2^80) := by
-  decide
+    (g_8x   * v91b_B_win + v91b_once_g + v91b_B_pre < D_denom * 2^80) :=
+  ⟨nat_lt_of_add_pos (d := 14420641486901687050280871) (Nat.zero_lt_succ 14420641486901687050280870) rfl,
+   nat_lt_of_add_pos (d := 79644259216831063011076058556) (Nat.zero_lt_succ 79644259216831063011076058555) rfl,
+   nat_lt_of_add_pos (d := 39705369921135205517008131210) (Nat.zero_lt_succ 39705369921135205517008131209) rfl,
+   nat_lt_of_add_pos (d := 19735915116872220224008546533) (Nat.zero_lt_succ 19735915116872220224008546532) rfl⟩
 
 #print axioms v91b_sub82_sub81_sub80_fixed_bwin_bounds
 
