@@ -172,7 +172,7 @@ Targets whose tail starts at **`2^{-54.4}` to `2^{-62.8}`** (giving `15–25` bi
 - Combine Lamb's exact `Z1 = 0xF1002000` + 16 `-dS1(Y0)` `dE16` + `E15` carry-lift + `altA15_0c` Step-18 rules with our `0.95s`-median Wave-12 `QS` (`c q_s0`/`c q_s1` + `7` `w-elim` `q_deltas` + `--gauss --set congruence=1 --keep=8`) encoding to rapidly harvest high-`|S17*|` cores (`|S17*| >= 32..128`) for Track 1.
 
 ### Track 4 — Open Benchmarking & Shared Artifact Verification
-- From the repository root, run `python3 verify_lean.py` with the toolchain in `lean-toolchain`. The verifier checks all 59 modules (1,707 public theorems) and matches each public theorem to its axiom report. `python3 verify_lean.py --inventory-only` compares source declarations and audit commands without invoking Lean.
+- From the repository root, run `python3 verify_lean.py` with the toolchain in `lean-toolchain`. The verifier checks all 60 modules (1,756 public theorems) and matches each public theorem to its axiom report. `python3 verify_lean.py --inventory-only` compares source declarations and audit commands without invoking Lean.
 - Regenerate bridged Wave-14 `CH18-V5 elim6w` (`noT26`) and Track-1B (`S = 24..28`) Quotient-4BP CNFs (with all 3 cross-4-round `c q_delta 7` bridges `9<->13 / 10<->14 / 11<->15` and `lift_dc_pruned.py` `.meta.json`) plus non-H-Flip GPU-DPLL `--s21` specs (~3s CPU):
   ```bash
   python3 -B sha256/r39_b31_k31_naf5/build_r39_ch18v5_and_w14_q4bp.py emit ./wave14_cnfs --specs

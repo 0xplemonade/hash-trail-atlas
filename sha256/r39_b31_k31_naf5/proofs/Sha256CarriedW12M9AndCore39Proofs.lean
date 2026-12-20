@@ -150,9 +150,20 @@ private theorem xor_eq_small_iff (a b x k : Nat) (hx : x < 2 ^ k) :
     rw [← Nat.div_add_mod (a ^^^ b) (2 ^ k), h1, h2]
     simp
 
+private theorem pow2_32 : (2 : Nat) ^ 32 = 4294967296 := by
+  have h4 : (2 : Nat) ^ 4 = 16 := rfl
+  have h8 : (2 : Nat) ^ 8 = 256 := by rw [show (8 : Nat) = 4 + 4 from rfl, Nat.pow_add, h4]
+  have h16 : (2 : Nat) ^ 16 = 65536 := by rw [show (16 : Nat) = 8 + 8 from rfl, Nat.pow_add, h8]
+  rw [show (32 : Nat) = 16 + 16 from rfl, Nat.pow_add, h16]
+
 private theorem add_dw12_sub (w : BitVec 32) :
     (w + DW12_BR0).toNat = (w.toNat + 0xffdfb000) % 4294967296 := by
-  simp [BitVec.toNat_add, DW12_BR0]
+  have hlt : 0xffdfb000 < 4294967296 := by
+    rw [show (4294967296 : Nat) = 0xffdfb000 + 2117632 from rfl]
+    exact Nat.lt_add_of_pos_right (Nat.succ_pos 2117631)
+  have hdw : DW12_BR0.toNat = 0xffdfb000 := by
+    rw [DW12_BR0, BitVec.toNat_ofNat, pow2_32, Nat.mod_eq_of_lt hlt]
+  rw [BitVec.toNat_add, hdw, pow2_32]
 
 private theorem xor_split_slices (a b : Nat) :
     a ^^^ b = ((a % 4096) ^^^ (b % 4096))
@@ -488,6 +499,36 @@ theorem carried_w12_classes_fail_is_zc (w : BitVec 32) :
 -- Section 2: `2e_b - e_{b+1}` Carry-Equivalence, `dW27 = 0` & Stage-5 Soundness
 -- ============================================================================
 
+private theorem bv_add_neg_cancel (x : BitVec 32) : x + -x = 0#32 := by
+  have h := BitVec.add_sub_cancel 0#32 x
+  rw [BitVec.zero_add, BitVec.sub_eq_add_neg] at h
+  exact h
+
+private theorem bv_neg_add_cancel (x : BitVec 32) : -x + x = 0#32 := by
+  rw [BitVec.add_comm, bv_add_neg_cancel]
+
+private theorem bv_add_left_cancel {a b c : BitVec 32} (h : a + b = a + c) : b = c := by
+  have h' := congrArg (fun z => -a + z) h
+  rw [← BitVec.add_assoc, ← BitVec.add_assoc, bv_neg_add_cancel,
+      BitVec.zero_add, BitVec.zero_add] at h'
+  exact h'
+
+private theorem bv_neg_add (x y : BitVec 32) : -(x + y) = -x + -y := by
+  apply bv_add_left_cancel (a := x + y)
+  rw [bv_add_neg_cancel]
+  rw [BitVec.add_assoc x y (-x + -y), BitVec.add_comm (-x) (-y),
+      ← BitVec.add_assoc y (-y) (-x), bv_add_neg_cancel, BitVec.zero_add,
+      bv_add_neg_cancel]
+
+private theorem bv_sub_cancel_left (a b c : BitVec 32) : (a + b) - (a + c) = b - c := by
+  rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, bv_neg_add,
+      BitVec.add_comm a b, BitVec.add_assoc b a (-a + -c),
+      ← BitVec.add_assoc a (-a) (-c), bv_add_neg_cancel, BitVec.zero_add]
+
+private theorem bv_ab_cancel (a b c : BitVec 32) :
+    (a + c) - (a + b) = (c + b) - (b + b) := by
+  rw [bv_sub_cancel_left a c b, BitVec.add_comm c b, bv_sub_cancel_left b c b]
+
 -- Clean 4-line helper: `(x ^^^ m) - x = m - 2 * (x &&& m)` for any `x m : BitVec 32`.
 private theorem bv_xor_sub_eq_mask_sub_two_and (x m : BitVec 32) :
     (x ^^^ m) - x = m - ((x &&& m) + (x &&& m)) := by
@@ -527,12 +568,13 @@ private theorem bv_xor_sub_eq_mask_sub_two_and (x m : BitVec 32) :
                  Bool.true_and]
       cases x.getLsbD i <;> cases m.getLsbD i <;> rfl
     exact ho.symm.trans (BitVec.add_eq_or_of_and_eq_zero _ _ hd).symm
-  apply BitVec.eq_of_toNat_eq
-  have t1 := congrArg BitVec.toNat h1
-  have t2 := congrArg BitVec.toNat h2
-  have t3 := congrArg BitVec.toNat h3
-  simp only [BitVec.toNat_sub, BitVec.toNat_add] at t1 t2 t3 ⊢
-  omega
+  calc (x ^^^ m) - x
+      = ((x &&& ~~~m) + (m &&& ~~~x)) - ((x &&& ~~~m) + (x &&& m)) :=
+          (congrArg (· - x) h2).trans (congrArg (((x &&& ~~~m) + (m &&& ~~~x)) - ·) h1)
+    _ = ((m &&& ~~~x) + (x &&& m)) - ((x &&& m) + (x &&& m)) :=
+          bv_ab_cancel (x &&& ~~~m) (x &&& m) (m &&& ~~~x)
+    _ = m - ((x &&& m) + (x &&& m)) :=
+          congrArg (· - ((x &&& m) + (x &&& m))) h3.symm
 
 /-- Theorem 7: Exact `2e_b - e_{b+1}` modular carry-equivalence identity.
 Flipping an adjacent `(0,1)` or `(1,0)` bit pair `(b, b+1)` changes the word
@@ -598,9 +640,9 @@ theorem carry_equiv_2eb_minus_eb1 (x : BitVec 32) (b : Nat) (hb : b < 31) :
         · simp [h1, h2]
     rw [hand, hmp_eq, htwo]
     change p + (p + p) - ((p + p) + (p + p)) = -p
-    apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_neg, hp_val]
-    omega
+    rw [BitVec.add_comm p (p + p), bv_sub_cancel_left (p + p) p (p + p),
+        BitVec.sub_eq_add_neg, bv_neg_add, ← BitVec.add_assoc,
+        bv_add_neg_cancel, BitVec.zero_add]
   · rintro ⟨hb0, hb1⟩
     have hand : x &&& (p ||| q) = p := by
       apply BitVec.eq_of_getLsbD_eq; intro i hi
@@ -612,9 +654,7 @@ theorem carry_equiv_2eb_minus_eb1 (x : BitVec 32) (b : Nat) (hb : b < 31) :
         · simp [h1, h2]
     rw [hand, hmp_eq, htwo]
     change p + (p + p) - (p + p) = p
-    apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.toNat_sub, BitVec.toNat_add, hp_val]
-    omega
+    exact BitVec.add_sub_cancel p (p + p)
 
 /-- Theorem 8: Exact `s0` shift-by-1 map on the three `dW12` source bits `{12, 14, 21}`
 and exact `s0` image on the carry-free and all four carried XOR masks (`s0(x) &&& BITS9_MASK = BITS9_MASK`). -/
@@ -665,21 +705,26 @@ theorem dw27_zero_iff_ds0_w12_eq_neg_dw11 (wL wR : Nat → BitVec 32)
   have hcancel :
       (s1 (wL 25) + wL 20 + s0 (wR 12) + wR 11) - (s1 (wL 25) + wL 20 + s0 (wL 12) + wL 11) =
         (s0 (wR 12) - s0 (wL 12)) + (wR 11 - wL 11) := by
-    apply BitVec.eq_of_toNat_eq
-    simp [BitVec.toNat_sub, BitVec.toNat_add]
-    omega
+    have hstep : ∀ (c aR aL bR bL : BitVec 32),
+        (c + aR + bR) - (c + aL + bL) = (aR - aL) + (bR - bL) := by
+      intro c aR aL bR bL
+      rw [BitVec.add_assoc c aR bR, BitVec.add_assoc c aL bL,
+          bv_sub_cancel_left c (aR + bR) (aL + bL),
+          BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg,
+          bv_neg_add,
+          BitVec.add_assoc aR bR (-aL + -bL),
+          BitVec.add_comm (-aL) (-bL),
+          ← BitVec.add_assoc bR (-bL) (-aL),
+          BitVec.add_comm (bR + -bL) (-aL),
+          ← BitVec.add_assoc aR (-aL) (bR + -bL)]
+    exact hstep (s1 (wL 25) + wL 20) (s0 (wR 12)) (s0 (wL 12)) (wR 11) (wL 11)
   rw [hcancel]
   constructor
   · intro h
-    apply BitVec.eq_of_toNat_eq
-    have ht := congrArg BitVec.toNat h
-    simp [BitVec.toNat_add, BitVec.toNat_neg, BitVec.toNat_sub] at ht ⊢
-    omega
+    apply bv_add_left_cancel (a := wR 11 - wL 11)
+    rw [BitVec.add_comm, h, bv_add_neg_cancel]
   · intro h
-    rw [h]
-    apply BitVec.eq_of_toNat_eq
-    simp [BitVec.toNat_add, BitVec.toNat_neg]
-    omega
+    rw [h, BitVec.add_comm, bv_add_neg_cancel]
 
 /-- Theorem 11: On carry-free `is_zc` words, `s0(w + DW12_BR0) - s0(w) = NEG_DW11_KAT`
 is equivalent to the `BITS9` tap mask `s0(w) &&& BITS9_MASK = REQ_BITS9_KAT` (`0x00000aa8`).
@@ -697,17 +742,25 @@ theorem cf_ds0_eq_neg_dw11_iff_bits9_tap (w : BitVec 32) (hzc : is_zc w = true) 
   have hlt_half : (s0 w &&& BITS9_MASK).toNat < 2147483648 := by
     have hms : (s0 w &&& BITS9_MASK).msb = false := by
       rw [BitVec.msb_eq_getLsbD_last]; simp [BITS9_MASK]
-    rw [BitVec.msb_eq_false_iff_two_mul_lt] at hms
+    rw [BitVec.msb_eq_false_iff_two_mul_lt, pow2_32] at hms
+    generalize (s0 w &&& BITS9_MASK).toNat = y at hms ⊢
     omega
   constructor
   · intro h
     have ht := congrArg BitVec.toNat h
-    simp only [BitVec.toNat_sub, BitVec.toNat_add,
+    simp only [BitVec.toNat_sub, BitVec.toNat_add, pow2_32,
                show BITS9_MASK.toNat = 0x14044aa8 by decide,
                show NEG_DW11_KAT.toNat = 0x14043558 by decide] at ht
     apply BitVec.eq_of_toNat_eq
     rw [show REQ_BITS9_KAT.toNat = 0x00000aa8 by decide]
-    omega
+    generalize (s0 w &&& BITS9_MASK).toNat = y at hlt_half ht ⊢
+    rw [Nat.mod_eq_of_lt (by omega : y + y < 4294967296)] at ht
+    by_cases hle : y + y ≤ 0x14044aa8
+    · rw [show 4294967296 - (y + y) + 0x14044aa8 = 4294967296 + (0x14044aa8 - (y + y)) by omega,
+          Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)] at ht
+      omega
+    · rw [Nat.mod_eq_of_lt (by omega : 4294967296 - (y + y) + 0x14044aa8 < 4294967296)] at ht
+      omega
   · intro h
     rw [h]
     decide
