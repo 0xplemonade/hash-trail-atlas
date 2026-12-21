@@ -2293,7 +2293,7 @@ private theorem s3rk_k24_25_contra
     (ru rv su sv lou lov : Nat) (d17_off : Int)
     (hlou : lou ≤ 255) (hlov : lov ≤ 255)
     (hru_le : ru ≤ 0x010848ff) (hrv_le : rv ≤ 0x010848ff)
-    (hsu_le : su ≤ 2147483648) (hsv_le : sv ≤ 2147483648)
+    (_hsu_le : su ≤ 2147483648) (_hsv_le : sv ≤ 2147483648)
     (hru_eq : ru = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
                    (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + lou)
     (hrv_eq : rv = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
@@ -2305,23 +2305,52 @@ private theorem s3rk_k24_25_contra
              (rv + sv + 2147483648 * 2 - ru - su) % 2147483648 ≤ 33685674) : False := by
   have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 d17_off hoff
   dsimp only at hbad
-  have hru_lin : (ru : Int) = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
-                              (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + (lou : Int) := by
-    have := congrArg (fun n : Nat => (n : Int)) hru_eq
-    cases u24 <;> cases u19 <;> cases u14 <;> cases u11 <;> simpa [Int.natCast_add] using this
-  have hrv_lin : (rv : Int) = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
-                              (if v14 then 16384 else 0) + (if v11 then 2048 else 0) + (lov : Int) := by
+  have hd_bnd : -33554432 ≤ d17_off ∧ d17_off ≤ 33554432 := by
+    rcases hoff with rfl | rfl | rfl | rfl | rfl <;> exact ⟨by decide, by decide⟩
+  let rv' : Int := (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
+                   (if v14 then 16384 else 0) + (if v11 then 2048 else 0)
+  let ru' : Int := (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
+                   (if u14 then 16384 else 0) + (if u11 then 2048 else 0)
+  have hrv_lin : (rv : Int) = rv' + (lov : Int) := by
     have := congrArg (fun n : Nat => (n : Int)) hrv_eq
+    dsimp only [rv']
     cases v24 <;> cases v19 <;> cases v14 <;> cases v11 <;> simpa [Int.natCast_add] using this
-  have hdist_i : 33685334 ≤ ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ∧
-                 ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ≤ 33685674 := by
+  have hru_lin : (ru : Int) = ru' + (lou : Int) := by
+    have := congrArg (fun n : Nat => (n : Int)) hru_eq
+    dsimp only [ru']
+    cases u24 <;> cases u19 <;> cases u14 <;> cases u11 <;> simpa [Int.natCast_add] using this
+  have hmod_elim : ∀ (x : Int),
+      -50874623 ≤ x → x ≤ 50874623 →
+      33685334 ≤ (x + 4294967296) % 2147483648 →
+      (x + 4294967296) % 2147483648 ≤ 33685674 →
+      33685334 ≤ x ∧ x ≤ 33685674 := by
+    intro x hlo hhi h1 h2
+    by_cases hx : 0 ≤ x
+    · have hm : (x + 4294967296) % 2147483648 = x := by
+        rw [show x + 4294967296 = x + 2147483648 * 2 by omega,
+            Int.add_mul_emod_self_left, Int.emod_eq_of_lt hx (by omega)]
+      rw [hm] at h1 h2; exact ⟨h1, h2⟩
+    · have hm : (x + 4294967296) % 2147483648 = x + 2147483648 := by
+        rw [show x + 4294967296 = (x + 2147483648) + 2147483648 * 1 by omega,
+            Int.add_mul_emod_self_left, Int.emod_eq_of_lt (by omega) (by omega)]
+      rw [hm] at h2; omega
+  have hdist_i : 33685334 ≤ ((rv : Int) + (sv : Int) - (ru : Int) - (su : Int) + 4294967296) % 2147483648 ∧
+                 ((rv : Int) + (sv : Int) - (ru : Int) - (su : Int) + 4294967296) % 2147483648 ≤ 33685674 := by
     have h1 := Int.ofNat_le.mpr hdist.1
     have h2 := Int.ofNat_le.mpr hdist.2
-    have hnn : ru + su ≤ rv + sv + 2147483648 * 2 := by omega
     have hcast : ((rv + sv + 2147483648 * 2 - ru - su : Nat) : Int) =
-        (rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int) := by omega
+        (rv : Int) + (sv : Int) - (ru : Int) - (su : Int) + 4294967296 := by omega
     rw [Int.natCast_emod, hcast] at h1 h2
     exact ⟨h1, h2⟩
+  have ⟨hx_lo, hx_hi⟩ := hmod_elim ((rv : Int) + (sv : Int) - (ru : Int) - (su : Int))
+    (by omega) (by omega) hdist_i.1 hdist_i.2
+  have hdelta_eq : (rv' - ru' + d17_off - 33685504) =
+      ((rv : Int) + (sv : Int) - (ru : Int) - (su : Int)) - 33685504 - ((lov : Int) - (lou : Int)) := by
+    rw [hrv_lin, hru_lin, ← hsvu]; omega
+  change rv' - ru' + d17_off - 33685504 < -425 ∨ rv' - ru' + d17_off - 33685504 > 425 at hbad
+  rw [hdelta_eq] at hbad
+  have hl_lo : (-255 : Int) ≤ (lov : Int) - (lou : Int) := by omega
+  have hl_hi : (lov : Int) - (lou : Int) ≤ (255 : Int) := by omega
   rcases hbad with hb | hb <;> omega
 
 /-- Theorem 10 (Universal `∀` over all `2^192` states for `S3_RK`!):
