@@ -800,24 +800,30 @@ private theorem add_msb_eq_xor_msb (a : W32) :
   · subst h31
     rw [msb_getLsbD_31, Bool.xor_true]
     change ((a.toNat + 2147483648) % 4294967296).testBit 31 = !a.toNat.testBit 31
-    have ha := a.isLt
+    have ha : a.toNat < 4294967296 := a.isLt
+    have hp31 : (2 ^ 31 : Nat) = 2147483648 := rfl
     cases Nat.lt_or_ge a.toNat 2147483648 with
     | inl h =>
-      simp only [Nat.testBit_eq_decide_div_mod_eq]
-      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat + 2147483648 := by omega
-      rw [h1]
-      have h2 : (a.toNat + 2147483648) / 2 ^ 31 % 2 = 1 := by omega
-      have h3 : a.toNat / 2 ^ 31 % 2 = 0 := by omega
-      change decide ((a.toNat + 2147483648) / 2 ^ 31 % 2 = 1) = !(decide (a.toNat / 2 ^ 31 % 2 = 1))
-      rw [h2, h3]; rfl
+      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hp31]
+      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat + 2147483648 :=
+        Nat.mod_eq_of_lt (Nat.add_lt_add_right h 2147483648)
+      have h2 : (a.toNat + 2147483648) / 2147483648 = 1 :=
+        Nat.div_eq_of_lt_le (Nat.le_add_left _ _) (by
+          show a.toNat + 2147483648 < 2 * 2147483648
+          exact Nat.add_lt_add_right h 2147483648)
+      have h3 : a.toNat / 2147483648 = 0 := Nat.div_eq_of_lt h
+      rw [h1, h2, h3]; rfl
     | inr h =>
-      simp only [Nat.testBit_eq_decide_div_mod_eq]
-      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat - 2147483648 := by omega
-      rw [h1]
-      have h2 : (a.toNat - 2147483648) / 2 ^ 31 % 2 = 0 := by omega
-      have h3 : a.toNat / 2 ^ 31 % 2 = 1 := by omega
-      change decide ((a.toNat - 2147483648) / 2 ^ 31 % 2 = 1) = !(decide (a.toNat / 2 ^ 31 % 2 = 1))
-      rw [h2, h3]; rfl
+      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hp31]
+      have hsub_lt : a.toNat - 2147483648 < 2147483648 :=
+        Nat.sub_lt_left_of_lt_add h ha
+      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat - 2147483648 := by
+        have heq : a.toNat + 2147483648 = (a.toNat - 2147483648) + 4294967296 := by omega
+        rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (Nat.lt_trans hsub_lt (by decide : 2147483648 < 4294967296))]
+      have h2 : (a.toNat - 2147483648) / 2147483648 = 0 := Nat.div_eq_of_lt hsub_lt
+      have h3 : a.toNat / 2147483648 = 1 :=
+        Nat.div_eq_of_lt_le (by simpa using h) (by simpa using ha)
+      rw [h1, h2, h3]; rfl
   · have hlt31 : i < 31 := by omega
     rw [msb_getLsbD_low i hlt31, Bool.xor_false]
     change ((a.toNat + 2147483648) % 4294967296).testBit i = a.toNat.testBit i
