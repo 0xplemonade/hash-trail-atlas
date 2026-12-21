@@ -1577,6 +1577,67 @@ private theorem bv32_signed_carry_step (dE10 s1l s1r rhs10 : BitVec 32)
       exact Nat.div_eq_of_lt (Nat.mod_lt _ (two_pow_pos j))
     omega
 
+private theorem dp6_step_b_aux (el er e8v e7v rrv : Bool) (bk bk1 : Int)
+    (heq : ((if er then e8v.toNat else e7v.toNat : Nat) : Int) -
+      ((if el then e8v.toNat else e7v.toNat : Nat) : Int) - (rrv.toNat : Int) - bk = -2 * bk1)
+    (hb0 : bk = 0 ∨ bk = 1) (hb1 : bk1 = 0 ∨ bk1 = 1) :
+    (if el == er then bk = (rrv.toNat : Int) ∧ bk1 = bk
+     else if bk = (rrv.toNat : Int) then bk1 = bk
+     else bk1 = 0 ∨ bk1 = 1) := by
+  have h01 : ∀ b : Bool, (b.toNat : Int) = 0 ∨ (b.toNat : Int) = 1 := fun b => by cases b <;> simp
+  cases el <;> cases er
+  · change bk = (rrv.toNat : Int) ∧ bk1 = bk
+    have := h01 e7v; have := h01 rrv; omega
+  · change (if bk = (rrv.toNat : Int) then bk1 = bk else bk1 = 0 ∨ bk1 = 1)
+    simp only [Bool.false_eq_true, ↓reduceIte] at heq
+    split
+    · have := h01 e8v; have := h01 e7v; have := h01 rrv; omega
+    · exact hb1
+  · change (if bk = (rrv.toNat : Int) then bk1 = bk else bk1 = 0 ∨ bk1 = 1)
+    simp only [Bool.false_eq_true, ↓reduceIte] at heq
+    split
+    · have := h01 e8v; have := h01 e7v; have := h01 rrv; omega
+    · exact hb1
+  · change bk = (rrv.toNat : Int) ∧ bk1 = bk
+    have := h01 e8v; have := h01 rrv; omega
+
+private theorem dp6_step31_0_aux (e7v rrv : Bool) (bk bk1 : Int)
+    (hb0 : bk = 0 ∨ bk = 1) (hb1 : bk1 = 0 ∨ bk1 = 1)
+    (heq : (e7v.toNat : Int) - (e7v.toNat : Int) - (rrv.toNat : Int) - bk = -2 * bk1) :
+    bk = (rrv.toNat : Int) := by
+  cases rrv <;> cases e7v <;> simp only [Bool.toNat_false, Bool.toNat_true] at heq ⊢ <;> omega
+
+private theorem dp6_step31_1_aux (e8v rrv : Bool) (bk bk1 : Int)
+    (hb0 : bk = 0 ∨ bk = 1) (hb1 : bk1 = 0 ∨ bk1 = 1)
+    (heq : ((!e8v).toNat : Int) - (e8v.toNat : Int) - (rrv.toNat : Int) - bk = -2 * bk1) :
+    bk ≠ (rrv.toNat : Int) := by
+  have _ := hb0; have _ := hb1
+  cases e8v <;> cases rrv <;>
+    simp only [Bool.not_false, Bool.not_true, Bool.toNat_false, Bool.toNat_true] at heq ⊢ <;> omega
+
+private theorem f3_b31_aux (ar al r0 d9 : Bool) (c0 c1 : Int)
+    (hc0 : c0 = -1 ∨ c0 = 0) (hc1 : c1 = -1 ∨ c1 = 0)
+    (heq : (ar.toNat : Int) - (al.toNat : Int) - ((Bool.xor r0 d9).toNat : Int) + c0 = 2 * c1) :
+    Bool.xor r0 (((ar.toNat : Int) - (al.toNat : Int) + c0) % 2 == 1) = d9 := by
+  have _ := hc0; have _ := hc1
+  have hm : ((ar.toNat : Int) - (al.toNat : Int) + c0) % 2 = (Bool.xor r0 d9).toNat := by
+    cases h : Bool.xor r0 d9 <;> rw [h] at heq <;> simp only [Bool.toNat_false, Bool.toNat_true] at heq ⊢ <;> omega
+  rw [hm]
+  cases r0 <;> cases d9 <;> decide
+
+private theorem mitm4_bw_aux (ar al rr : Bool) (c0 c1 : Nat)
+    (h0 : c0 ≤ 1) (h1 : c1 ≤ 1)
+    (heq : (ar.toNat : Int) - (al.toNat : Int) - (rr.toNat : Int) - (c0 : Int) = -2 * (c1 : Int)) :
+    (((ar.toNat : Int) - (al.toNat : Int) - (c0 : Int)) % 2 = (rr.toNat : Int)) ∧
+    ((c1 == 1) = decide ((ar.toNat : Int) - (al.toNat : Int) - (c0 : Int) < 0)) := by
+  have hrr : (rr.toNat : Int) = 0 ∨ (rr.toNat : Int) = 1 := by cases rr <;> simp
+  have ha : (ar.toNat : Int) = 0 ∨ (ar.toNat : Int) = 1 := by cases ar <;> simp
+  have hl : (al.toNat : Int) = 0 ∨ (al.toNat : Int) = 1 := by cases al <;> simp
+  refine ⟨by omega, ?_⟩
+  rcases le1_cases c1 h1 with rfl | rfl
+  · exact (decide_eq_false (by omega)).symm
+  · exact (decide_eq_true (by omega)).symm
+
 theorem dp6_b10_sound_zero_fn (pm : Nat → Nat → Prop)
     (e9l e9r e8l e7 dE9 dE10 rhs10 : BitVec 32) (c9 : Nat)
     (hc9_le : c9 ≤ 31)
@@ -1689,17 +1750,6 @@ theorem dp6_b10_sound_zero_fn (pm : Nat → Nat → Prop)
         dsimp only [br10]; rcases le1_cases _ hbr0_n with h0 | h0 <;> simp [h0]
       have hbr1_le : br10 (k + 1) = 0 ∨ br10 (k + 1) = 1 := by
         dsimp only [br10]; rcases le1_cases _ hbr1_n with h0 | h0 <;> simp [h0]
-      have hstep_b : ∀ (el er e8v e7v rrv : Bool) (bk bk1 : Int),
-          ((if er then e8v.toNat else e7v.toNat : Nat) : Int) -
-          ((if el then e8v.toNat else e7v.toNat : Nat) : Int) - (rrv.toNat : Int) - bk = -2 * bk1 →
-          (bk = 0 ∨ bk = 1) → (bk1 = 0 ∨ bk1 = 1) →
-          (if el == er then bk = (rrv.toNat : Int) ∧ bk1 = bk
-           else if bk = (rrv.toNat : Int) then bk1 = bk
-           else bk1 = 0 ∨ bk1 = 1) := by
-        intro el er e8v e7v rrv bk bk1 heq hb0 hb1
-        rcases hb0 with rfl | rfl <;> rcases hb1 with rfl | rfl <;>
-          cases el <;> cases er <;> cases e8v <;> cases e7v <;> cases rrv <;>
-          simp_all
       have hsub_i :
           ((if e9r.getLsbD k then (e8l.getLsbD k).toNat else (e7.getLsbD k).toNat : Nat) : Int) -
           ((if e9l.getLsbD k then (e8l.getLsbD k).toNat else (e7.getLsbD k).toNat : Nat) : Int) -
@@ -1713,7 +1763,7 @@ theorem dp6_b10_sound_zero_fn (pm : Nat → Nat → Prop)
             (((if e9l.getLsbD k then e8l.getLsbD k else e7.getLsbD k).toNat : Nat) : Int) := by
           cases e9l.getLsbD k <;> rfl
         rw [hc1, hc2]; omega
-      exact hstep_b (e9l.getLsbD k) (e9r.getLsbD k) (e8l.getLsbD k) (e7.getLsbD k) (rhs10.getLsbD k)
+      exact dp6_step_b_aux (e9l.getLsbD k) (e9r.getLsbD k) (e8l.getLsbD k) (e7.getLsbD k) (rhs10.getLsbD k)
         (br10 k) (br10 (k + 1)) hsub_i hbr_le hbr1_le
     · have hk31 : k = 31 := by omega
       subst hk31
@@ -1727,25 +1777,11 @@ theorem dp6_b10_sound_zero_fn (pm : Nat → Nat → Prop)
       dsimp only [rk]
       constructor
       · intro h00; simp only [Bool.and_eq_true, beq_iff_eq] at h00; rcases h00 with ⟨hl, hr⟩
-        have hstep31_0 : ∀ (e7v rrv : Bool) (bk bk1 : Int),
-            (bk = 0 ∨ bk = 1) → (bk1 = 0 ∨ bk1 = 1) →
-            (e7v.toNat : Int) - (e7v.toNat : Int) - (rrv.toNat : Int) - bk = -2 * bk1 →
-            bk = (rrv.toNat : Int) := by
-          intro e7v rrv bk bk1 hb0 hb1 heq
-          rcases hb0 with rfl | rfl <;> rcases hb1 with rfl | rfl <;>
-            cases e7v <;> cases rrv <;> simp_all
         have h := hsub_eq; rw [hl, hr] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
-        exact hstep31_0 (e7.getLsbD 31) (rhs10.getLsbD 31) (br10 31) (br10 32) hbr_le hbr1_le (by dsimp only [br10]; omega)
+        exact dp6_step31_0_aux (e7.getLsbD 31) (rhs10.getLsbD 31) (br10 31) (br10 32) hbr_le hbr1_le (by dsimp only [br10]; omega)
       · intro h11; simp only [Bool.and_eq_true, beq_iff_eq] at h11; rcases h11 with ⟨hl, hr⟩
-        have hstep31_1 : ∀ (e8v rrv : Bool) (bk bk1 : Int),
-            (bk = 0 ∨ bk = 1) → (bk1 = 0 ∨ bk1 = 1) →
-            ((!e8v).toNat : Int) - (e8v.toNat : Int) - (rrv.toNat : Int) - bk = -2 * bk1 →
-            bk ≠ (rrv.toNat : Int) := by
-          intro e8v rrv bk bk1 hb0 hb1 heq
-          rcases hb0 with rfl | rfl <;> rcases hb1 with rfl | rfl <;>
-            cases e8v <;> cases rrv <;> simp_all
         have h := hsub_eq; rw [hl, hr] at h; simp only [↓reduceIte] at h
-        exact hstep31_1 (e8l.getLsbD 31) (rhs10.getLsbD 31) (br10 31) (br10 32) hbr_le hbr1_le (by dsimp only [br10]; omega)
+        exact dp6_step31_1_aux (e8l.getLsbD 31) (rhs10.getLsbD 31) (br10 31) (br10 32) hbr_le hbr1_le (by dsimp only [br10]; omega)
 
 def ctzClamp31Aux (d : BitVec 32) : Nat → Nat
   | 0 => 0
@@ -2024,14 +2060,7 @@ theorem f3_r13_sound_zero_fn
       refine ⟨?_, by simp [cr13]⟩
       show Bool.xor (rhs13_0.getLsbD 31) (((if e12r.getLsbD 31 then ((er11.getLsbD 31).toNat : Int) else ((e10r.getLsbD 31).toNat : Int)) - (if e12l.getLsbD 31 then ((el11.getLsbD 31).toNat : Int) else ((e10l.getLsbD 31).toNat : Int)) + decNegCarry (cr13 31)) % 2 == 1) = dE9.getLsbD 31
       rw [hc13r, hc13l, hcr13_v]
-      have h_b31 : ∀ (ar al r0 d9 : Bool) (c0 c1 : Int),
-          (c0 = -1 ∨ c0 = 0) → (c1 = -1 ∨ c1 = 0) →
-          (ar.toNat : Int) - (al.toNat : Int) - ((Bool.xor r0 d9).toNat : Int) + c0 = 2 * c1 →
-          Bool.xor r0 (((ar.toNat : Int) - (al.toNat : Int) + c0) % 2 == 1) = d9 := by
-        intro ar al r0 d9 c0 c1 hc0 hc1 heq
-        rcases hc0 with rfl | rfl <;> rcases hc1 with rfl | rfl <;>
-          cases ar <;> cases al <;> cases r0 <;> cases d9 <;> simp_all
-      exact h_b31 _ _ _ _ _ _ h13_0 h13_1 (by omega)
+      exact f3_b31_aux _ _ _ _ _ _ h13_0 h13_1 (by omega)
   · apply dp6_b10_sound_zero_fn pm e9l e9r e8l e7 dE9 dE10 rhs10
       (ctzClamp31 (dE9 &&& 0x7fffffff#32))
       (ctzClamp31_le_31 (dE9 &&& 0x7fffffff#32)) (fun _ _ => rfl) he9 ?_ hr10d hr10c
@@ -2257,15 +2286,7 @@ theorem mitm4_sound_and_complete_zero_t (e10l e10r e9l e9r rhs11 rhs10 e8l : Bit
     have hch_l : (if e9l.getLsbD b then ((e8l.getLsbD b).toNat : Int) else ((e7.getLsbD b).toNat : Int)) = (((ch32 e9l e8l e7).getLsbD b).toNat : Int) := by
       rw [bv32_ch_getLsbD _ _ _ b hb]; cases e9l.getLsbD b <;> rfl
     simp only [BitVec.getLsbD_and] at hbw_eq
-    have hbw_aux : ∀ (ar al rr : Bool) (c0 c1 : Nat),
-        c0 ≤ 1 → c1 ≤ 1 →
-        (ar.toNat : Int) - (al.toNat : Int) - (rr.toNat : Int) - (c0 : Int) = -2 * (c1 : Int) →
-        (((ar.toNat : Int) - (al.toNat : Int) - (c0 : Int)) % 2 = (rr.toNat : Int)) ∧
-        ((c1 == 1) = decide ((ar.toNat : Int) - (al.toNat : Int) - (c0 : Int) < 0)) := by
-      intro ar al rr c0 c1 h0 h1 heq
-      rcases le1_cases c0 h0 with rfl | rfl <;> rcases le1_cases c1 h1 with rfl | rfl <;>
-        cases ar <;> cases al <;> cases rr <;> simp_all
-    have hbw_pair := hbw_aux (nR.getLsbD b && e8r.getLsbD b) (nL.getLsbD b && e8l.getLsbD b)
+    have hbw_pair := mitm4_bw_aux (nR.getLsbD b && e8r.getLsbD b) (nL.getLsbD b && e8l.getLsbD b)
       (dTgt.getLsbD b) _ _ hbw0_b hbw1_b (by omega)
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · show (((nR.getLsbD b && e8r.getLsbD b).toNat : Int) - ((nL.getLsbD b && e8l.getLsbD b).toNat : Int) - ((bw b).toNat : Int)) % 2 = ((dTgt.getLsbD b).toNat : Int)
