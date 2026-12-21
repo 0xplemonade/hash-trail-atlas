@@ -584,12 +584,20 @@ theorem blake3R1D4_d1_diff_0x80080000_forces_20bits
   have hmod : (ror32 u' 16).toNat = ((ror32 u 16).toNat + 0x80080000) % 2^32 := by
     have := congrArg BitVec.toNat heq
     simpa [BitVec.toNat_add] using this
+  have h524 : (0x80080000 : Nat) = 2^19 * 4097 := by decide
+  have hp32 : (2^32 : Nat) = 2^19 * 2^13 := by decide
   have hlo : (ror32 u' 16).toNat % 2^19 = (ror32 u 16).toNat % 2^19 := by
-    rw [hmod]
-    omega
+    rw [hmod, hp32, Nat.mod_mul_right_mod, h524, Nat.add_mul_mod_self_left]
+  have hq19 : (ror32 u' 16).toNat / 2^19 % 2 = ((ror32 u 16).toNat / 2^19 + 1) % 2 := by
+    rw [hmod, hp32, Nat.mod_mul_right_div_self, h524,
+        Nat.add_mul_div_left _ _ (by decide : 0 < 2^19)]
+    have hd2 : (2 : Nat) ∣ 2^13 := by decide
+    rw [Nat.mod_mod_of_dvd _ hd2]
+    change ((ror32 u 16).toNat / 2^19 + (2 * 2048 + 1)) % 2 = _
+    rw [Nat.add_comm (2 * 2048) 1, ← Nat.add_assoc, Nat.add_mul_mod_self_left]
   have hb19 : ((ror32 u' 16).toNat / 2^19) % 2 ≠ ((ror32 u 16).toNat / 2^19) % 2 := by
-    rw [hmod]
-    omega
+    rw [hq19]
+    rcases Nat.mod_two_eq_zero_or_one ((ror32 u 16).toNat / 2^19) with h0 | h1 <;> omega
   have hbit_ror : ∀ (w : W) (j : Nat), j < 19 → (ror32 w 16).getLsbD j = w.getLsbD ((j + 16) % 32) := by
     intro w j hj
     rw [ror32, BitVec.getLsbD_rotateRight]
@@ -693,25 +701,72 @@ theorem blake3R1D4_d1_carry_run_25_19 (d1 d1' : W)
     have := hones i hlo hhi
     rw [hb] at this
     exact decide_eq_true_eq.mp this
-  have h19 := hd_bit 19 (by omega) (by omega)
-  have h20 := hd_bit 20 (by omega) (by omega)
-  have h21 := hd_bit 21 (by omega) (by omega)
-  have h22 := hd_bit 22 (by omega) (by omega)
-  have h23 := hd_bit 23 (by omega) (by omega)
-  have h24 := hd_bit 24 (by omega) (by omega)
-  have h25 := hd_bit 25 (by omega) (by omega)
+  have h524 : (0x80080000 : Nat) = 2 ^ 19 * 4097 := by decide
+  have hp32 : (2 ^ 32 : Nat) = 2 ^ 19 * 2 ^ 13 := by decide
+  have hq' : d1'.toNat / 2 ^ 19 = (d1.toNat / 2 ^ 19 + 4097) % 2 ^ 13 := by
+    rw [hmod, hp32, Nat.mod_mul_right_div_self, h524,
+        Nat.add_mul_div_left _ _ (by decide : 0 < 2 ^ 19)]
+  have hq_bits : ∀ k : Nat, k < 7 → (d1.toNat / 2 ^ 19).testBit k = true := by
+    intro k hk
+    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.div_div_eq_div_mul, ← Nat.pow_add]
+    have hbit := hd_bit (19 + k) (by omega) (by omega)
+    exact decide_eq_true hbit
+  have hq_mod128 : (d1.toNat / 2 ^ 19) % 128 = 127 := by
+    apply Nat.eq_of_testBit_eq
+    intro k
+    change ((d1.toNat / 2 ^ 19) % 2 ^ 7).testBit k = (127 : Nat).testBit k
+    rw [Nat.testBit_mod_two_pow]
+    by_cases hk : k < 7
+    · simp only [decide_eq_true hk, Bool.true_and, hq_bits k hk]
+      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    · simp only [decide_eq_false hk, Bool.false_and]
+      have hge : 7 ≤ k := Nat.le_of_not_lt hk
+      have hlt : 127 < 2 ^ k := by
+        have h1 : 127 < 2 ^ 7 := by decide
+        have h2 : 2 ^ 7 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hge
+        omega
+      exact (Nat.testBit_lt_two_pow hlt).symm
+  have hq_decomp : d1.toNat / 2 ^ 19 = 128 * (d1.toNat / 2 ^ 19 / 128) + 127 := by
+    have := Nat.div_add_mod (d1.toNat / 2 ^ 19) 128
+    omega
+  have hq'_decomp : d1'.toNat / 2 ^ 19 = 128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64) := by
+    rw [hq']
+    have hsum : d1.toNat / 2 ^ 19 + 4097 = 128 * (d1.toNat / 2 ^ 19 / 128 + 33) := by
+      have := hq_decomp; omega
+    rw [hsum, show (2 ^ 13 : Nat) = 128 * 64 by decide, Nat.mul_mod_mul_left]
+  have hdiv_shift : ∀ (x k : Nat), x / 2 ^ (19 + k) = (x / 2 ^ 19) / 2 ^ k := by
+    intro x k; rw [Nat.div_div_eq_div_mul, ← Nat.pow_add]
   have hzero : ∀ i : Nat, 19 ≤ i → i ≤ 25 → d1'.getLsbD i = false := by
     intro i hlo hhi
-    rw [hb, hmod]
-    have hcases : i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 := by omega
-    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      exact decide_eq_false (by omega)
+    rw [hb]
+    have hpos : i = 19 + (i - 19) := by omega
+    rw [hpos, hdiv_shift, hq'_decomp]
+    have hlow0 : (128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64)).testBit (i - 19) = false := by
+      have hmod0 : (128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64)) % 2 ^ 7 = 0 :=
+        Nat.mod_eq_zero_of_dvd (Nat.dvd_mul_right 128 _)
+      have ht := congrArg (fun n => n.testBit (i - 19)) hmod0
+      rw [Nat.testBit_mod_two_pow, Nat.zero_testBit,
+          decide_eq_true (by omega : i - 19 < 7), Bool.true_and] at ht
+      exact ht
+    rw [Nat.testBit_eq_decide_div_mod_eq] at hlow0
+    exact hlow0
   refine ⟨hzero, ?_, ?_⟩
-  · rw [hb, hb, hmod]
+  · rw [hb, hb]
+    have h26_eq : ∀ x : Nat, x / 2 ^ 26 % 2 = ((x / 2 ^ 19) / 128) % 2 := by
+      intro x; rw [show (26 : Nat) = 19 + 7 by rfl, hdiv_shift]
+    rw [h26_eq d1'.toNat, h26_eq d1.toNat, hq'_decomp,
+        Nat.mul_div_cancel_left _ (by decide : 0 < 128)]
+    have hmod64 : ((d1.toNat / 2 ^ 19 / 128 + 33) % 64) % 2 =
+                  (d1.toNat / 2 ^ 19 / 128 + 1) % 2 := by
+      rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 64)]
+      change (d1.toNat / 2 ^ 19 / 128 + (2 * 16 + 1)) % 2 = _
+      rw [Nat.add_comm (2 * 16) 1, ← Nat.add_assoc, Nat.add_mul_mod_self_left]
+    rw [hmod64]
     intro hc
-    have hiff : (((d1.toNat + 0x80080000) % 2 ^ 32) / 2 ^ 26) % 2 = 1 ↔ (d1.toNat / 2 ^ 26) % 2 = 1 :=
+    have hiff : ((d1.toNat / 2 ^ 19 / 128 + 1) % 2 = 1) ↔ (d1.toNat / 2 ^ 19 / 128 % 2 = 1) :=
       decide_eq_decide.mp hc
-    omega
+    rcases Nat.mod_two_eq_zero_or_one (d1.toNat / 2 ^ 19 / 128) with h0 | h1 <;> omega
   · intro i hlo hhi
     rw [BitVec.getLsbD_xor, hzero i hlo hhi, hones i hlo hhi]
     rfl
