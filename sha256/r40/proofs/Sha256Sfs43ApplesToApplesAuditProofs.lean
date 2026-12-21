@@ -361,12 +361,24 @@ private theorem bv_sub_xor_eq (x m : BitVec 32) :
     x - (x ^^^ m) = (x &&& m) + (x &&& m) - m := by
   have hx := bv_and_not_add_and x m
   have hxm := bv_xor_eq_add_sub_mask x m
-  apply BitVec.eq_of_toNat_eq
-  have h1 := congrArg BitVec.toNat hx
-  have h2 := congrArg BitVec.toNat hxm
-  simp only [BitVec.toNat_sub, BitVec.toNat_add] at h1 h2 ⊢
-  have _ := (x &&& ~~~m).isLt; have _ := (x &&& m).isLt; have _ := m.isLt; have _ := x.isLt; have _ := (x ^^^ m).isLt
-  omega
+  have hkey : (x &&& ~~~m) + (x &&& m) =
+      ((x &&& m) + (x &&& m) - m) + ((x &&& ~~~m) + (m - (x &&& m))) := by
+    let a := x &&& ~~~m
+    let b := x &&& m
+    change a + b = (b + b - m) + (a + (m - b))
+    have hmb : (b + b - m) + (m - b) = b := by
+      calc (b + b - m) + (m - b)
+          = (b + b - m + m) - b := by rw [BitVec.sub_eq_add_neg m b, ← BitVec.add_assoc, ← BitVec.sub_eq_add_neg]
+        _ = (b + b) - b := by rw [BitVec.sub_add_cancel]
+        _ = b := by rw [BitVec.add_sub_cancel]
+    calc a + b
+        = a + ((b + b - m) + (m - b)) := by rw [hmb]
+      _ = (b + b - m) + (a + (m - b)) := by
+            rw [← BitVec.add_assoc, BitVec.add_comm a (b + b - m), BitVec.add_assoc]
+  rw [← hxm, hx] at hkey
+  calc x - (x ^^^ m)
+      = (((x &&& m) + (x &&& m) - m) + (x ^^^ m)) - (x ^^^ m) := by rw [← hkey]
+    _ = (x &&& m) + (x &&& m) - m := BitVec.add_sub_cancel _ _
 
 private theorem sub_0x10_eq_xor_of_bit4 (w : BitVec 32) (hb4 : w.getLsbD 4 = true) :
     w - (0x10 : BitVec 32) = w ^^^ (0x10 : BitVec 32) := by
