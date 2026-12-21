@@ -13,10 +13,10 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 PROOF_DIRS = {
-    "sha256/r39_b31_k31_naf5/proofs": 59,
-    "sha256/r40/proofs": 7,
-    "blake3/proofs": 1,
-    "sha3/proofs": 1,
+    "sha256/r39_b31_k31_naf5/proofs": 65,
+    "sha256/r40/proofs": 9,
+    "blake3/proofs": 3,
+    "sha3/proofs": 3,
 }
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 BLOCK = re.compile(r"/-|-/")
