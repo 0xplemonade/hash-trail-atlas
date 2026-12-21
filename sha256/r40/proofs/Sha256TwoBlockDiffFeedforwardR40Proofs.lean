@@ -790,53 +790,71 @@ private theorem msb_getLsbD_low (i : Nat) (hi : i < 31) :
 
 private theorem msb_getLsbD_31 : (0x80000000#32 : W32).getLsbD 31 = true := rfl
 
-/-- Helper: adding `0x80000000#32` equals XORing bit 31. -/
+private theorem nat_testBit_add_pow_lt (a n i : Nat) (hlt : i < n) :
+    (a + 2 ^ n).testBit i = a.testBit i := by
+  have hpow : 2 ^ n = 2 ^ (i + 1) * 2 ^ (n - (i + 1)) := by
+    rw [← Nat.pow_add]; congr 1; omega
+  have h2p : 2 ^ (i + 1) = 2 ^ i * 2 := Nat.pow_succ 2 i
+  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+  have hmod : (a + 2 ^ n) % 2 ^ (i + 1) = a % 2 ^ (i + 1) := by
+    rw [hpow, Nat.add_mul_mod_self_left]
+  have hL : ∀ x, x / 2 ^ i % 2 = (x % 2 ^ (i + 1)) / 2 ^ i := fun x => by
+    rw [h2p, Nat.mod_mul_right_div_self]
+  rw [hL (a + 2 ^ n), hL a, hmod]
+
+private theorem nat_add_pow_mod_succ {n : Nat} (a : Nat) (ha : a < 2 ^ (n + 1)) :
+    ∀ i, i < n + 1 → ((a + 2 ^ n) % 2 ^ (n + 1)).testBit i = (a ^^^ 2 ^ n).testBit i := by
+  intro i hi
+  rw [Nat.testBit_xor, Nat.testBit_two_pow]
+  have hm_pos : 0 < 2 ^ n := Nat.two_pow_pos n
+  have hsucc : 2 ^ (n + 1) = 2 ^ n + 2 ^ n := by rw [Nat.pow_succ, Nat.mul_two]
+  cases Nat.lt_or_ge a (2 ^ n) with
+  | inl hlt =>
+    have hmod : (a + 2 ^ n) % 2 ^ (n + 1) = a + 2 ^ n :=
+      Nat.mod_eq_of_lt (by rw [hsucc]; exact Nat.add_lt_add_right hlt (2 ^ n))
+    rw [hmod]
+    by_cases heq : i = n
+    · subst heq
+      have h1 : (a + 2 ^ i) / 2 ^ i = 1 :=
+        Nat.div_eq_of_lt_le (by rw [Nat.one_mul]; exact Nat.le_add_left _ _) (by rw [Nat.two_mul]; exact Nat.add_lt_add_right hlt _)
+      have h0 : a / 2 ^ i = 0 := Nat.div_eq_of_lt hlt
+      simp [Nat.testBit_eq_decide_div_mod_eq, h1, h0]
+    · have hlti : i < n := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) heq
+      have hne : n ≠ i := Ne.symm heq
+      simp only [hne, decide_false, Bool.xor_false]
+      exact nat_testBit_add_pow_lt a n i hlti
+  | inr hge =>
+    have hsub_lt : a - 2 ^ n < 2 ^ n := by
+      have : a < 2 ^ n + 2 ^ n := hsucc ▸ ha
+      exact Nat.sub_lt_left_of_lt_add hge this
+    have hmod : (a + 2 ^ n) % 2 ^ (n + 1) = a - 2 ^ n := by
+      have heq : a + 2 ^ n = (a - 2 ^ n) + 2 ^ (n + 1) := by
+        rw [hsucc, Nat.add_left_comm, Nat.sub_add_cancel hge, Nat.add_comm]
+      rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (Nat.lt_trans hsub_lt (by rw [hsucc]; exact Nat.lt_add_of_pos_right hm_pos))]
+    rw [hmod]
+    by_cases heq : i = n
+    · subst heq
+      have h1 : a / 2 ^ i = 1 :=
+        Nat.div_eq_of_lt_le (by simpa using hge) (by rw [Nat.two_mul, ← hsucc]; exact ha)
+      have h0 : (a - 2 ^ i) / 2 ^ i = 0 := Nat.div_eq_of_lt hsub_lt
+      simp [Nat.testBit_eq_decide_div_mod_eq, h1, h0]
+    · have hlti : i < n := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) heq
+      have hne : n ≠ i := Ne.symm heq
+      simp only [hne, decide_false, Bool.xor_false]
+      have hback := nat_testBit_add_pow_lt (a - 2 ^ n) n i hlti
+      rw [Nat.sub_add_cancel hge] at hback
+      exact hback.symm
+
+/-- Helper: adding `0x80000000#32` equals XORing bit 31 (proved symbolically via `n = 31`). -/
 private theorem add_msb_eq_xor_msb (a : W32) :
     a + 0x80000000#32 = a ^^^ 0x80000000#32 := by
-  ext i hi
-  change (a + 0x80000000#32).getLsbD i = (a ^^^ 0x80000000#32).getLsbD i
-  rw [BitVec.getLsbD_xor]
-  by_cases h31 : i = 31
-  · subst h31
-    rw [msb_getLsbD_31, Bool.xor_true]
-    change ((a.toNat + 2147483648) % 4294967296).testBit 31 = !a.toNat.testBit 31
-    have ha : a.toNat < 4294967296 := a.isLt
-    have hp31 : (2 ^ 31 : Nat) = 2147483648 := rfl
-    cases Nat.lt_or_ge a.toNat 2147483648 with
-    | inl h =>
-      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hp31]
-      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat + 2147483648 :=
-        Nat.mod_eq_of_lt (Nat.add_lt_add_right h 2147483648)
-      have h2 : (a.toNat + 2147483648) / 2147483648 = 1 :=
-        Nat.div_eq_of_lt_le (Nat.le_add_left _ _) (by
-          show a.toNat + 2147483648 < 2 * 2147483648
-          exact Nat.add_lt_add_right h 2147483648)
-      have h3 : a.toNat / 2147483648 = 0 := Nat.div_eq_of_lt h
-      rw [h1, h2, h3]; rfl
-    | inr h =>
-      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hp31]
-      have hsub_lt : a.toNat - 2147483648 < 2147483648 :=
-        Nat.sub_lt_left_of_lt_add h ha
-      have h1 : (a.toNat + 2147483648) % 4294967296 = a.toNat - 2147483648 := by
-        have heq : a.toNat + 2147483648 = (a.toNat - 2147483648) + 4294967296 := by omega
-        rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (Nat.lt_trans hsub_lt (by decide : 2147483648 < 4294967296))]
-      have h2 : (a.toNat - 2147483648) / 2147483648 = 0 := Nat.div_eq_of_lt hsub_lt
-      have h3 : a.toNat / 2147483648 = 1 :=
-        Nat.div_eq_of_lt_le (by simpa using h) (by simpa using ha)
-      rw [h1, h2, h3]; rfl
-  · have hlt31 : i < 31 := by omega
-    rw [msb_getLsbD_low i hlt31, Bool.xor_false]
-    change ((a.toNat + 2147483648) % 4294967296).testBit i = a.toNat.testBit i
-    simp only [Nat.testBit_eq_decide_div_mod_eq]
-    have hpow : 2 ^ (i + 1) ∣ 2147483648 := Nat.pow_dvd_pow 2 (by omega : i + 1 ≤ 31)
-    rcases hpow with ⟨q, hq⟩
-    have hmod_eq : ((a.toNat + 2147483648) % 4294967296) % 2 ^ (i + 1) = a.toNat % 2 ^ (i + 1) := by
-      have h429 : 2 ^ (i + 1) ∣ 4294967296 := Nat.pow_dvd_pow 2 (by omega : i + 1 ≤ 32)
-      rw [Nat.mod_mod_of_dvd _ h429, hq, Nat.add_mul_mod_self_left]
-    have h2p : 2 ^ (i + 1) = 2 ^ i * 2 := Nat.pow_succ 2 i
-    have hL : ∀ n, n / 2 ^ i % 2 = (n % 2 ^ (i + 1)) / 2 ^ i := by
-      intro n; rw [h2p, Nat.mod_mul_right_div_self]
-    rw [hL, hL, hmod_eq]
+  have hm_eq : (0x80000000#32 : W32).toNat = 2 ^ 31 := rfl
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  change ((a.toNat + (0x80000000#32 : W32).toNat) % 2 ^ 32).testBit i =
+         (a.toNat ^^^ (0x80000000#32 : W32).toNat).testBit i
+  rw [hm_eq]
+  exact nat_add_pow_mod_succ (n := 31) a.toNat a.isLt i hi
 
 /-- **Theorem 9a (Universal `T2` Bit-9 Flip Law for `dA = 0x80000000`):**
     For ALL `a b c : W32`, adding `0x80000000` to `a` leaves bits `0..8` of BOTH `Sigma0 a`
