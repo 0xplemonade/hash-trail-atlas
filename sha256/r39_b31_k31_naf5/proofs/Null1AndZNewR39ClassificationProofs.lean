@@ -2138,6 +2138,192 @@ private theorem hno_k24_25_clean
   · have : a - 2 ≤ -1 ∨ 1 ≤ a - 2 := by omega
     rcases hbb with hb | hb | hb <;> rw [hb] <;> rcases this with h | h <;> omega
 
+private theorem s3rk_split_x (k : Nat) (hk32 : k < 32) (x : W32)
+    (hx : ∀ i, i < 32 → x.getLsbD i = true → ((0x010848ff#32 : W32) ||| (1#32 <<< k)).getLsbD i = true) :
+    ∃ (r : Nat) (sb : Nat), r ≤ 0x010848ff ∧ (sb = 0 ∨ sb = 2 ^ k) ∧
+      x.toNat = r + sb ∧ (sb = 2 ^ k → x.getLsbD k = true) ∧ r = (x &&& 0x010848ff#32).toNat := by
+  let m0 : W32 := 0x010848ff#32
+  let bk : W32 := 1#32 <<< k
+  let x0 := x &&& m0
+  have hx0_le : x0.toNat ≤ 0x010848ff := mod2pow31_range_of_mask x0 m0 (by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp only [x0, BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
+    cases x.getLsbD i <;> cases m0.getLsbD i <;> rfl)
+  by_cases hmk : m0.getLsbD k = true
+  · refine ⟨x0.toNat, 0, hx0_le, Or.inl rfl, ?_, fun h => by have := Nat.two_pow_pos k; omega, rfl⟩
+    have : x = x0 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      simp only [x0, BitVec.getLsbD_and]
+      cases hxi : x.getLsbD i
+      · simp
+      · have hor := hx i hi hxi
+        simp only [BitVec.getLsbD_or, bv_one_shl_getLsbD k i hi] at hor
+        by_cases he : i = k
+        · subst he; simp [hmk]
+        · simp [he] at hor; simp [m0, hor]
+    rw [this]; omega
+  · cases hxk : x.getLsbD k
+    · refine ⟨x0.toNat, 0, hx0_le, Or.inl rfl, ?_, fun h => by have := Nat.two_pow_pos k; omega, rfl⟩
+      have : x = x0 := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        simp only [x0, BitVec.getLsbD_and]
+        cases hxi : x.getLsbD i
+        · simp
+        · have hor := hx i hi hxi
+          simp only [BitVec.getLsbD_or, bv_one_shl_getLsbD k i hi] at hor
+          by_cases he : i = k
+          · subst he; simp [hxk] at hxi
+          · simp [he] at hor; simp [m0, hor]
+      rw [this]; omega
+    · refine ⟨x0.toNat, 2 ^ k, hx0_le, Or.inr rfl, ?_, fun _ => rfl, rfl⟩
+      have hdisj0 : x0 &&& bk = 0#32 := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        simp only [x0, bk, BitVec.getLsbD_and, BitVec.getLsbD_zero, bv_one_shl_getLsbD k i hi]
+        by_cases he : i = k
+        · subst he; simp [hmk]
+        · simp [he]
+      have hxor : x = x0 ^^^ bk := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        simp only [x0, bk, BitVec.getLsbD_xor, BitVec.getLsbD_and, bv_one_shl_getLsbD k i hi]
+        by_cases he : i = k
+        · subst he; simp [hmk, hxk]
+        · cases hxi : x.getLsbD i
+          · simp [he]
+          · have hor := hx i hi hxi
+            simp only [BitVec.getLsbD_or, bv_one_shl_getLsbD k i hi] at hor
+            simp [he] at hor; simp [m0, hor, he]
+      have hadd := bv32_xor_eq_add x0 bk hdisj0
+      rw [hxor, hadd, BitVec.toNat_add]
+      have hbk_val : bk.toNat = 2 ^ k := by
+        simp only [bk, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+        rw [Nat.mod_eq_of_lt (by omega : 1 < 2 ^ 32), Nat.one_mul,
+            Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by omega) hk32)]
+      have hbk_le : bk.toNat ≤ 2147483648 := by
+        rw [hbk_val]; exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
+      have hlt32 : x0.toNat + bk.toNat < 2 ^ 32 := by omega
+      rw [Nat.mod_eq_of_lt hlt32, hbk_val]
+
+private theorem s3rk_bit_split (n k : Nat) :
+    n % (2 ^ (k + 1)) = n % (2 ^ k) + (if n.testBit k then 2 ^ k else 0) := by
+  have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [Nat.pow_succ]; omega
+  have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+  have htb : n.testBit k = ((n / 2 ^ k) % 2 == 1) := by
+    simp [Nat.testBit, Nat.shiftRight_eq_div_pow]
+  rw [htb, hpow]
+  have hd : n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := (Nat.div_add_mod n (2 ^ k)).symm
+  have hq : n / 2 ^ k = 2 * (n / 2 ^ k / 2) + (n / 2 ^ k) % 2 := (Nat.div_add_mod (n / 2 ^ k) 2).symm
+  have hr : n % 2 ^ k < 2 ^ k := Nat.mod_lt n hpos
+  have hb : (n / 2 ^ k) % 2 = 0 ∨ (n / 2 ^ k) % 2 = 1 := by omega
+  rcases hb with h0 | h1
+  · rw [ite_eq_right (by simp [h0]), Nat.add_zero]
+    have hm2 : 2 ^ k * (n / 2 ^ k) = (2 * 2 ^ k) * (n / 2 ^ k / 2) := by
+      have hq0 : n / 2 ^ k = 2 * (n / 2 ^ k / 2) := by omega
+      calc 2 ^ k * (n / 2 ^ k) = 2 ^ k * (2 * (n / 2 ^ k / 2)) := congrArg (2 ^ k * ·) hq0
+        _ = (2 ^ k * 2) * (n / 2 ^ k / 2) := (Nat.mul_assoc _ _ _).symm
+        _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) := by rw [Nat.mul_comm (2 ^ k) 2]
+    have he : n = n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2) :=
+      calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := hd
+        _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) + n % 2 ^ k := by rw [hm2]
+        _ = n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2) := Nat.add_comm _ _
+    calc n % (2 * 2 ^ k) = (n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2)) % (2 * 2 ^ k) := congrArg (· % (2 * 2 ^ k)) he
+      _ = n % 2 ^ k := by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega : n % 2 ^ k < 2 * 2 ^ k)]
+  · rw [ite_eq_left (by simp [h1])]
+    have hm2 : 2 ^ k * (n / 2 ^ k) = (2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k := by
+      have hq1 : n / 2 ^ k = 2 * (n / 2 ^ k / 2) + 1 := by omega
+      calc 2 ^ k * (n / 2 ^ k) = 2 ^ k * (2 * (n / 2 ^ k / 2) + 1) := congrArg (2 ^ k * ·) hq1
+        _ = 2 ^ k * (2 * (n / 2 ^ k / 2)) + 2 ^ k := by rw [Nat.mul_add, Nat.mul_one]
+        _ = (2 ^ k * 2) * (n / 2 ^ k / 2) + 2 ^ k := by rw [← Nat.mul_assoc]
+        _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k := by rw [Nat.mul_comm (2 ^ k) 2]
+    have he : n = (n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2) :=
+      calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := hd
+        _ = ((2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k) + n % 2 ^ k := by rw [hm2]
+        _ = (n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2) := by simp only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+    calc n % (2 * 2 ^ k) = ((n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2)) % (2 * 2 ^ k) := congrArg (· % (2 * 2 ^ k)) he
+      _ = n % 2 ^ k + 2 ^ k := by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega : n % 2 ^ k + 2 ^ k < 2 * 2 ^ k)]
+
+private theorem s3rk_split_e17 (y : W32) (hmask_y : y &&& ~~~0x010848ff#32 = 0#32) :
+    ∃ b24 b19 b14 b11 : Bool, ∃ lo : Nat, lo ≤ 255 ∧
+      y.toNat = (if b24 then 16777216 else 0) + (if b19 then 524288 else 0) +
+                (if b14 then 16384 else 0) + (if b11 then 2048 else 0) + lo := by
+  refine ⟨y.getLsbD 24, y.getLsbD 19, y.getLsbD 14, y.getLsbD 11, y.toNat % 256, by omega, ?_⟩
+  have hstep : ∀ (lo hi : Nat), lo ≤ hi → hi ≤ 32 →
+      (∀ j : Fin 32, lo ≤ j.val → j.val < hi → (0x010848ff#32 : W32).getLsbD j.val = false) →
+      y.toNat % 2 ^ hi = y.toNat % 2 ^ lo := by
+    intro lo hi hle hhi hzero
+    induction hi with
+    | zero => cases lo with | zero => rfl | succ _ => omega
+    | succ hi ih =>
+      by_cases hlt : lo ≤ hi
+      · rw [s3rk_bit_split y.toNat hi]
+        have hf := hzero ⟨hi, Nat.lt_of_succ_le hhi⟩ hlt (Nat.lt_succ_self hi)
+        have hzi := congrArg (fun v : W32 => v.getLsbD hi) hmask_y
+        simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero,
+          Nat.lt_of_succ_le hhi, decide_true, Bool.true_and, hf] at hzi
+        have htb : y.toNat.testBit hi = false := by simpa [BitVec.getLsbD] using hzi
+        simp only [htb, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+        exact ih hlt (Nat.le_of_succ_le hhi) (fun j h1 h2 => hzero j h1 (Nat.lt_succ_of_lt h2))
+      · have heq : lo = hi + 1 := by omega
+        rw [heq]
+  have hlt32 : y.toNat = y.toNat % 2 ^ 32 := (Nat.mod_eq_of_lt y.isLt).symm
+  calc y.toNat = y.toNat % 2 ^ 32 := hlt32
+    _ = y.toNat % 2 ^ 25 := hstep 25 32 (by omega) (by omega) (by decide)
+    _ = y.toNat % 2 ^ 24 + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := s3rk_bit_split y.toNat 24
+    _ = y.toNat % 2 ^ 20 + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 20 24 (by omega) (by omega) (by decide)]
+    _ = y.toNat % 2 ^ 19 + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [s3rk_bit_split y.toNat 19]
+    _ = y.toNat % 2 ^ 15 + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 15 19 (by omega) (by omega) (by decide)]
+    _ = y.toNat % 2 ^ 14 + (if y.toNat.testBit 14 then 2 ^ 14 else 0) + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [s3rk_bit_split y.toNat 14]
+    _ = y.toNat % 2 ^ 12 + (if y.toNat.testBit 14 then 2 ^ 14 else 0) + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 12 14 (by omega) (by omega) (by decide)]
+    _ = y.toNat % 2 ^ 11 + (if y.toNat.testBit 11 then 2 ^ 11 else 0) + (if y.toNat.testBit 14 then 2 ^ 14 else 0) + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [s3rk_bit_split y.toNat 11]
+    _ = y.toNat % 2 ^ 8 + (if y.toNat.testBit 11 then 2 ^ 11 else 0) + (if y.toNat.testBit 14 then 2 ^ 14 else 0) + (if y.toNat.testBit 19 then 2 ^ 19 else 0) + (if y.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 8 11 (by omega) (by omega) (by decide)]
+    _ = (if y.getLsbD 24 then 16777216 else 0) + (if y.getLsbD 19 then 524288 else 0) +
+        (if y.getLsbD 14 then 16384 else 0) + (if y.getLsbD 11 then 2048 else 0) + y.toNat % 256 := by
+      rw [show y.getLsbD 24 = y.toNat.testBit 24 from rfl,
+          show y.getLsbD 19 = y.toNat.testBit 19 from rfl,
+          show y.getLsbD 14 = y.toNat.testBit 14 from rfl,
+          show y.getLsbD 11 = y.toNat.testBit 11 from rfl,
+          show (2 ^ 8 : Nat) = 256 from rfl,
+          show (2 ^ 11 : Nat) = 2048 from rfl,
+          show (2 ^ 14 : Nat) = 16384 from rfl,
+          show (2 ^ 19 : Nat) = 524288 from rfl,
+          show (2 ^ 24 : Nat) = 16777216 from rfl]
+      omega
+
+private theorem s3rk_k24_25_contra
+    (v24 v19 v14 v11 u24 u19 u14 u11 : Bool)
+    (ru rv su sv lou lov : Nat) (d17_off : Int)
+    (hlou : lou ≤ 255) (hlov : lov ≤ 255)
+    (hru_le : ru ≤ 0x010848ff) (hrv_le : rv ≤ 0x010848ff)
+    (hsu_le : su ≤ 2147483648) (hsv_le : sv ≤ 2147483648)
+    (hru_eq : ru = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
+                   (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + lou)
+    (hrv_eq : rv = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
+                   (if v14 then 16384 else 0) + (if v11 then 2048 else 0) + lov)
+    (hoff : d17_off = 0 ∨ d17_off = 16777216 ∨ d17_off = -16777216 ∨
+            d17_off = 33554432 ∨ d17_off = -33554432)
+    (hsvu : (sv : Int) - (su : Int) = d17_off)
+    (hdist : 33685334 ≤ (rv + sv + 2147483648 * 2 - ru - su) % 2147483648 ∧
+             (rv + sv + 2147483648 * 2 - ru - su) % 2147483648 ≤ 33685674) : False := by
+  have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 d17_off hoff
+  dsimp only at hbad
+  have hru_lin : (ru : Int) = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
+                              (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + (lou : Int) := by
+    have := congrArg (fun n : Nat => (n : Int)) hru_eq
+    cases u24 <;> cases u19 <;> cases u14 <;> cases u11 <;> simpa [Int.natCast_add] using this
+  have hrv_lin : (rv : Int) = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
+                              (if v14 then 16384 else 0) + (if v11 then 2048 else 0) + (lov : Int) := by
+    have := congrArg (fun n : Nat => (n : Int)) hrv_eq
+    cases v24 <;> cases v19 <;> cases v14 <;> cases v11 <;> simpa [Int.natCast_add] using this
+  have hdist_i : 33685334 ≤ ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ∧
+                 ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ≤ 33685674 := by
+    have h1 := Int.ofNat_le.mpr hdist.1
+    have h2 := Int.ofNat_le.mpr hdist.2
+    have hnn : ru + su ≤ rv + sv + 2147483648 * 2 := by omega
+    have hcast : ((rv + sv + 2147483648 * 2 - ru - su : Nat) : Int) =
+        (rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int) := by omega
+    rw [Int.natCast_emod, hcast] at h1 h2
+    exact ⟨h1, h2⟩
+  rcases hbad with hb | hb <;> omega
+
 /-- Theorem 10 (Universal `∀` over all `2^192` states for `S3_RK`!):
     On `Z_NEW = 0x02020000` with `xE17 = 0x01084801`, `dA14 = 0x82020000` (`S3_RK`),
     and `dE14 ∈ {-1, 0, 1}`, Step 18 **unconditionally forces** `popcnt32 (xE15 ||| xE16) ≥ 5`
@@ -2161,71 +2347,8 @@ theorem znew_s3rk_01084801_da14_8202_forces_hw_xe15_or_xe16_ge5
     Classical.byContradiction fun hlt => by
     have hle1 : popRange xm 8 24 ≤ 1 := by omega
     have ⟨k, ⟨hk8, hk32⟩, hkx⟩ := popRange_8_24_le1_bound xm hle1
-    -- Split u and v into (part on 0x010848ff) + (optional single bit at k)!
     let m0 : W32 := 0x010848ff#32
     let bk : W32 := 1#32 <<< k
-    have hsplit_x : ∀ x : W32, (∀ i, i < 32 → x.getLsbD i = true → (m0 ||| bk).getLsbD i = true) →
-        ∃ (r : Nat) (sb : Nat), r ≤ 0x010848ff ∧ (sb = 0 ∨ sb = 2 ^ k) ∧
-          x.toNat = r + sb ∧ (sb = 2 ^ k → x.getLsbD k = true) ∧ r = (x &&& m0).toNat := by
-      intro x hx
-      let x0 := x &&& m0
-      have hx0_le : x0.toNat ≤ 0x010848ff := mod2pow31_range_of_mask x0 m0 (by
-        apply BitVec.eq_of_getLsbD_eq; intro i hi
-        simp only [x0, BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
-        cases x.getLsbD i <;> cases m0.getLsbD i <;> rfl)
-      by_cases hmk : m0.getLsbD k = true
-      · refine ⟨x0.toNat, 0, hx0_le, Or.inl rfl, ?_, fun h => by have := Nat.two_pow_pos k; omega, rfl⟩
-        have : x = x0 := by
-          apply BitVec.eq_of_getLsbD_eq; intro i hi
-          simp only [x0, BitVec.getLsbD_and]
-          cases hxi : x.getLsbD i
-          · simp
-          · have hor := hx i hi hxi
-            simp only [BitVec.getLsbD_or, bk, bv_one_shl_getLsbD k i hi] at hor
-            by_cases he : i = k
-            · subst he; simp [hmk]
-            · simp [he] at hor; simp [hor]
-        rw [this]; omega
-      · cases hxk : x.getLsbD k
-        · refine ⟨x0.toNat, 0, hx0_le, Or.inl rfl, ?_, fun h => by have := Nat.two_pow_pos k; omega, rfl⟩
-          have : x = x0 := by
-            apply BitVec.eq_of_getLsbD_eq; intro i hi
-            simp only [x0, BitVec.getLsbD_and]
-            cases hxi : x.getLsbD i
-            · simp
-            · have hor := hx i hi hxi
-              simp only [BitVec.getLsbD_or, bk, bv_one_shl_getLsbD k i hi] at hor
-              by_cases he : i = k
-              · subst he; simp [hxk] at hxi
-              · simp [he] at hor; simp [hor]
-          rw [this]; omega
-        · refine ⟨x0.toNat, 2 ^ k, hx0_le, Or.inr rfl, ?_, fun _ => rfl, rfl⟩
-          have hdisj0 : x0 &&& bk = 0#32 := by
-            apply BitVec.eq_of_getLsbD_eq; intro i hi
-            simp only [x0, bk, BitVec.getLsbD_and, BitVec.getLsbD_zero, bv_one_shl_getLsbD k i hi]
-            by_cases he : i = k
-            · subst he; simp [hmk]
-            · simp [he]
-          have hxor : x = x0 ^^^ bk := by
-            apply BitVec.eq_of_getLsbD_eq; intro i hi
-            simp only [x0, bk, BitVec.getLsbD_xor, BitVec.getLsbD_and, bv_one_shl_getLsbD k i hi]
-            by_cases he : i = k
-            · subst he; simp [hmk, hxk]
-            · cases hxi : x.getLsbD i
-              · simp [he]
-              · have hor := hx i hi hxi
-                simp only [BitVec.getLsbD_or, bk, bv_one_shl_getLsbD k i hi] at hor
-                simp [he] at hor; simp [hor, he]
-          have hadd := bv32_xor_eq_add x0 bk hdisj0
-          rw [hxor, hadd, BitVec.toNat_add]
-          have hbk_val : bk.toNat = 2 ^ k := by
-            simp only [bk, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
-            rw [Nat.mod_eq_of_lt (by omega : 1 < 2 ^ 32), Nat.one_mul,
-                Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by omega) hk32)]
-          have hbk_le : bk.toNat ≤ 2147483648 := by
-            rw [hbk_val]; exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
-          have hlt32 : x0.toNat + bk.toNat < 2 ^ 32 := by omega
-          rw [Nat.mod_eq_of_lt hlt32, hbk_val]
     have hsup_uv : ∀ x : W32, (∀ i, i < 32 → x.getLsbD i = true → (u ||| v).getLsbD i = true) →
         ∀ i, i < 32 → x.getLsbD i = true → (m0 ||| bk).getLsbD i = true := by
       intro x hx i hi hxi
@@ -2250,8 +2373,8 @@ theorem znew_s3rk_01084801_da14_8202_forces_hw_xe15_or_xe16_ge5
           have heq := hkx i (Nat.le_of_not_lt h8) hi (by rw [BitVec.getLsbD_or, h3]; rfl)
           simp only [bk, bv_one_shl_getLsbD k i hi, decide_eq_true_eq]
           exact heq
-    have ⟨ru, su, hru, hsu, hu_eq, huk, hru_def⟩ := hsplit_x u (hsup_uv u (fun i _ hb => by rw [BitVec.getLsbD_or, hb]; rfl))
-    have ⟨rv, sv, hrv, hsv, hv_eq, hvk, hrv_def⟩ := hsplit_x v (hsup_uv v (fun i _ hb => by rw [BitVec.getLsbD_or, hb]; simp))
+    have ⟨ru, su, hru, hsu, hu_eq, huk, hru_def⟩ := s3rk_split_x k hk32 u (hsup_uv u (fun i _ hb => by rw [BitVec.getLsbD_or, hb]; rfl))
+    have ⟨rv, sv, hrv, hsv, hv_eq, hvk, hrv_def⟩ := s3rk_split_x k hk32 v (hsup_uv v (fun i _ hb => by rw [BitVec.getLsbD_or, hb]; simp))
     have hnot_both : ¬(su = 2 ^ k ∧ sv = 2 ^ k) := by
       rintro ⟨h1, h2⟩
       have bu := huk h1; have bv := hvk h2
@@ -2259,120 +2382,29 @@ theorem znew_s3rk_01084801_da14_8202_forces_hw_xe15_or_xe16_ge5
       rw [BitVec.getLsbD_and, BitVec.getLsbD_zero, bu, bv] at hp; cases hp
     have ⟨hs1_eq, hs1_val⟩ := S1_xor_01084801_sub e17L e17R hx17
     rw [hch_eq, hs1_eq, hs1_val] at h18
-    -- Exact arithmetic contradiction across all k ∈ {8..31}!
-    have hsplit_e17 : ∀ y : W32, y &&& ~~~0x010848ff#32 = 0#32 →
-        ∃ b24 b19 b14 b11 : Bool, ∃ lo : Nat, lo ≤ 255 ∧
-          y.toNat = (if b24 then 16777216 else 0) + (if b19 then 524288 else 0) +
-                    (if b14 then 16384 else 0) + (if b11 then 2048 else 0) + lo := by
-      intro y hmask_y
-      refine ⟨y.getLsbD 24, y.getLsbD 19, y.getLsbD 14, y.getLsbD 11, y.toNat % 256, by omega, ?_⟩
-      have hdecomp : ∀ z : W32, z &&& ~~~0x010848ff#32 = 0#32 →
-          z.toNat = (if z.getLsbD 24 then 16777216 else 0) + (if z.getLsbD 19 then 524288 else 0) +
-                    (if z.getLsbD 14 then 16384 else 0) + (if z.getLsbD 11 then 2048 else 0) + z.toNat % 256 := by
-        intro z hz
-        have hbit_split : ∀ (n k : Nat),
-            n % (2 ^ (k + 1)) = n % (2 ^ k) + (if n.testBit k then 2 ^ k else 0) := by
-          intro n k
-          have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [Nat.pow_succ]; omega
-          have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
-          have htb : n.testBit k = ((n / 2 ^ k) % 2 == 1) := by
-            simp [Nat.testBit, Nat.shiftRight_eq_div_pow]
-          rw [htb, hpow]
-          have hd : n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := (Nat.div_add_mod n (2 ^ k)).symm
-          have hq : n / 2 ^ k = 2 * (n / 2 ^ k / 2) + (n / 2 ^ k) % 2 := (Nat.div_add_mod (n / 2 ^ k) 2).symm
-          have hr : n % 2 ^ k < 2 ^ k := Nat.mod_lt n hpos
-          have hb : (n / 2 ^ k) % 2 = 0 ∨ (n / 2 ^ k) % 2 = 1 := by omega
-          rcases hb with h0 | h1
-          · rw [ite_eq_right (by simp [h0]), Nat.add_zero]
-            have hm2 : 2 ^ k * (n / 2 ^ k) = (2 * 2 ^ k) * (n / 2 ^ k / 2) := by
-              have hq0 : n / 2 ^ k = 2 * (n / 2 ^ k / 2) := by omega
-              calc 2 ^ k * (n / 2 ^ k) = 2 ^ k * (2 * (n / 2 ^ k / 2)) := congrArg (2 ^ k * ·) hq0
-                _ = (2 ^ k * 2) * (n / 2 ^ k / 2) := (Nat.mul_assoc _ _ _).symm
-                _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) := by rw [Nat.mul_comm (2 ^ k) 2]
-            have he : n = n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2) :=
-              calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := hd
-                _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) + n % 2 ^ k := by rw [hm2]
-                _ = n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2) := Nat.add_comm _ _
-            calc n % (2 * 2 ^ k) = (n % 2 ^ k + (2 * 2 ^ k) * (n / 2 ^ k / 2)) % (2 * 2 ^ k) := congrArg (· % (2 * 2 ^ k)) he
-              _ = n % 2 ^ k := by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega : n % 2 ^ k < 2 * 2 ^ k)]
-          · rw [ite_eq_left (by simp [h1])]
-            have hm2 : 2 ^ k * (n / 2 ^ k) = (2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k := by
-              have hq1 : n / 2 ^ k = 2 * (n / 2 ^ k / 2) + 1 := by omega
-              calc 2 ^ k * (n / 2 ^ k) = 2 ^ k * (2 * (n / 2 ^ k / 2) + 1) := congrArg (2 ^ k * ·) hq1
-                _ = 2 ^ k * (2 * (n / 2 ^ k / 2)) + 2 ^ k := by rw [Nat.mul_add, Nat.mul_one]
-                _ = (2 ^ k * 2) * (n / 2 ^ k / 2) + 2 ^ k := by rw [← Nat.mul_assoc]
-                _ = (2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k := by rw [Nat.mul_comm (2 ^ k) 2]
-            have he : n = (n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2) :=
-              calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := hd
-                _ = ((2 * 2 ^ k) * (n / 2 ^ k / 2) + 2 ^ k) + n % 2 ^ k := by rw [hm2]
-                _ = (n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2) := by simp only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
-            calc n % (2 * 2 ^ k) = ((n % 2 ^ k + 2 ^ k) + (2 * 2 ^ k) * (n / 2 ^ k / 2)) % (2 * 2 ^ k) := congrArg (· % (2 * 2 ^ k)) he
-              _ = n % 2 ^ k + 2 ^ k := by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega : n % 2 ^ k + 2 ^ k < 2 * 2 ^ k)]
-        have hstep : ∀ (lo hi : Nat), lo ≤ hi → hi ≤ 32 →
-            (∀ j : Fin 32, lo ≤ j.val → j.val < hi → (0x010848ff#32 : W32).getLsbD j.val = false) →
-            z.toNat % 2 ^ hi = z.toNat % 2 ^ lo := by
-          intro lo hi hle hhi hzero
-          induction hi with
-          | zero => cases lo with | zero => rfl | succ _ => omega
-          | succ hi ih =>
-            by_cases hlt : lo ≤ hi
-            · rw [hbit_split z.toNat hi]
-              have hf := hzero ⟨hi, Nat.lt_of_succ_le hhi⟩ hlt (Nat.lt_succ_self hi)
-              have hzi := congrArg (fun v : W32 => v.getLsbD hi) hz
-              simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero,
-                Nat.lt_of_succ_le hhi, decide_true, Bool.true_and, hf] at hzi
-              have htb : z.toNat.testBit hi = false := by simpa [BitVec.getLsbD] using hzi
-              simp only [htb, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-              exact ih hlt (Nat.le_of_succ_le hhi) (fun j h1 h2 => hzero j h1 (Nat.lt_succ_of_lt h2))
-            · have heq : lo = hi + 1 := by omega
-              rw [heq]
-        have hlt32 : z.toNat = z.toNat % 2 ^ 32 := (Nat.mod_eq_of_lt z.isLt).symm
-        calc z.toNat = z.toNat % 2 ^ 32 := hlt32
-          _ = z.toNat % 2 ^ 25 := hstep 25 32 (by omega) (by omega) (by decide)
-          _ = z.toNat % 2 ^ 24 + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := hbit_split z.toNat 24
-          _ = z.toNat % 2 ^ 20 + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 20 24 (by omega) (by omega) (by decide)]
-          _ = z.toNat % 2 ^ 19 + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hbit_split z.toNat 19]
-          _ = z.toNat % 2 ^ 15 + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 15 19 (by omega) (by omega) (by decide)]
-          _ = z.toNat % 2 ^ 14 + (if z.toNat.testBit 14 then 2 ^ 14 else 0) + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hbit_split z.toNat 14]
-          _ = z.toNat % 2 ^ 12 + (if z.toNat.testBit 14 then 2 ^ 14 else 0) + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 12 14 (by omega) (by omega) (by decide)]
-          _ = z.toNat % 2 ^ 11 + (if z.toNat.testBit 11 then 2 ^ 11 else 0) + (if z.toNat.testBit 14 then 2 ^ 14 else 0) + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hbit_split z.toNat 11]
-          _ = z.toNat % 2 ^ 8 + (if z.toNat.testBit 11 then 2 ^ 11 else 0) + (if z.toNat.testBit 14 then 2 ^ 14 else 0) + (if z.toNat.testBit 19 then 2 ^ 19 else 0) + (if z.toNat.testBit 24 then 2 ^ 24 else 0) := by rw [hstep 8 11 (by omega) (by omega) (by decide)]
-          _ = (if z.getLsbD 24 then 16777216 else 0) + (if z.getLsbD 19 then 524288 else 0) +
-              (if z.getLsbD 14 then 16384 else 0) + (if z.getLsbD 11 then 2048 else 0) + z.toNat % 256 := by
-            rw [show z.getLsbD 24 = z.toNat.testBit 24 from rfl,
-                show z.getLsbD 19 = z.toNat.testBit 19 from rfl,
-                show z.getLsbD 14 = z.toNat.testBit 14 from rfl,
-                show z.getLsbD 11 = z.toNat.testBit 11 from rfl,
-                show (2 ^ 8 : Nat) = 256 from rfl,
-                show (2 ^ 11 : Nat) = 2048 from rfl,
-                show (2 ^ 14 : Nat) = 16384 from rfl,
-                show (2 ^ 19 : Nat) = 524288 from rfl,
-                show (2 ^ 24 : Nat) = 16777216 from rfl]
-            ac_rfl
-      exact hdecomp y hmask_y
     have h31 : (if (S1 e17L).getLsbD 31 = true then (0x80000000#32 : W32) else 0x80000000#32) = 0x80000000#32 := by
       cases (S1 e17L).getLsbD 31 <;> rfl
     have ⟨h_lhs_lo, h_lhs_hi⟩ := ds1_sum_mod31_bounds 0x82020000#32 33685504 (by decide) (by omega) (by omega)
       ((S1 e17L).getLsbD 7) ((S1 e17L).getLsbD 5) ((S1 e17L).getLsbD 3) ((S1 e17L).getLsbD 0) dE14 hdE14
+    have hsu_le : su ≤ 2147483648 := by
+      rcases hsu with rfl | rfl
+      · omega
+      · exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
+    have hsv_le : sv ≤ 2147483648 := by
+      rcases hsv with rfl | rfl
+      · omega
+      · exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
     have hdist_base : (33685334 ≤ (rv + sv + 2147483648 * 2 - ru - su) % 2147483648 ∧
                        (rv + sv + 2147483648 * 2 - ru - su) % 2147483648 ≤ 33685674) := by
       have hsub_nat := congrArg (fun x : W32 => x.toNat % 2147483648) h18
       rw [h31, add_mod31, sub_mod31, BitVec.toNat_zero, hu_eq, hv_eq] at hsub_nat
-      clear h18 hch_eq hs1_eq hs1_val hsub hdisj hsup_uv hsplit_x hsplit_e17 h31 hlo_xm hlo8
+      clear h18 hch_eq hs1_eq hs1_val hsub hdisj hsup_uv h31 hlo_xm hlo8
       have hru_le : ru ≤ 17320191 := hru
       have hrv_le : rv ≤ 17320191 := hrv
-      have hsu_le : su ≤ 2147483648 := by
-        rcases hsu with rfl | rfl
-        · omega
-        · exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
-      have hsv_le : sv ≤ 2147483648 := by
-        rcases hsv with rfl | rfl
-        · omega
-        · exact Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ hk32)
       omega
     have h_diff_cases : k = 24 ∨ k = 25 :=
       Classical.byContradiction fun hnot => by
-      clear h18 hch_eq hs1_eq hs1_val hsub hdisj hsup_uv hsplit_x hsplit_e17 h31 hlo_xm hlo8
+      clear h18 hch_eq hs1_eq hs1_val hsub hdisj hsup_uv h31 hlo_xm hlo8
       have hcase : k ≤ 23 ∨ (26 ≤ k ∧ k ≤ 30) ∨ k = 31 := by omega
       rcases hcase with hle23 | ⟨hge26, hle30⟩ | rfl
       · have hpk : 2 ^ k ≤ 8388608 := Nat.pow_le_pow_right (by omega) hle23
@@ -2391,36 +2423,20 @@ theorem znew_s3rk_01084801_da14_8202_forces_hw_xe15_or_xe16_ge5
       apply BitVec.eq_of_getLsbD_eq; intro i hi
       simp only [m0, BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
       cases v.getLsbD i <;> cases (0x010848ff#32 : W32).getLsbD i <;> rfl
-    have ⟨u24, u19, u14, u11, lou, hlou, hru_eq⟩ := hsplit_e17 (u &&& m0) hu_mask0
-    have ⟨v24, v19, v14, v11, lov, hlov, hrv_eq⟩ := hsplit_e17 (v &&& m0) hv_mask0
-    have hru_eq' : ru = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
-                        (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + lou := hru_def.trans hru_eq
-    have hrv_eq' : rv = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
-                        (if v14 then 16384 else 0) + (if v11 then 2048 else 0) + lov := hrv_def.trans hrv_eq
-    have hru_lin : (ru : Int) = (if u24 then 16777216 else 0) + (if u19 then 524288 else 0) +
-                                (if u14 then 16384 else 0) + (if u11 then 2048 else 0) + (lou : Int) := by
-      have := congrArg (fun n : Nat => (n : Int)) hru_eq'
-      cases u24 <;> cases u19 <;> cases u14 <;> cases u11 <;> simpa [Int.natCast_add] using this
-    have hrv_lin : (rv : Int) = (if v24 then 16777216 else 0) + (if v19 then 524288 else 0) +
-                                (if v14 then 16384 else 0) + (if v11 then 2048 else 0) + (lov : Int) := by
-      have := congrArg (fun n : Nat => (n : Int)) hrv_eq'
-      cases v24 <;> cases v19 <;> cases v14 <;> cases v11 <;> simpa [Int.natCast_add] using this
-    clear h18 hch_eq hs1_eq hs1_val hsub hdisj hsup_uv hsplit_x hsplit_e17 h31 hlo_xm hlo8 hu_mask0 hv_mask0 hru_eq hrv_eq hru_def hrv_def hru_eq' hrv_eq'
-    have hdist_i : 33685334 ≤ ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ∧
-                   ((rv : Int) + (sv : Int) + 4294967296 - (ru : Int) - (su : Int)) % 2147483648 ≤ 33685674 := by
-      have h1 := Int.ofNat_le.mpr hdist_base.1
-      have h2 := Int.ofNat_le.mpr hdist_base.2
-      omega
+    have ⟨u24, u19, u14, u11, lou, hlou, hru_eq⟩ := s3rk_split_e17 (u &&& m0) hu_mask0
+    have ⟨v24, v19, v14, v11, lov, hlov, hrv_eq⟩ := s3rk_split_e17 (v &&& m0) hv_mask0
+    have hru_eq' := hru_def.trans hru_eq
+    have hrv_eq' := hrv_def.trans hrv_eq
     rcases h_diff_cases with rfl | rfl
     · rcases hsu with rfl | rfl <;> rcases hsv with rfl | rfl
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 0 (Or.inl rfl); dsimp only at hbad; rcases hbad with hb | hb <;> omega
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 16777216 (Or.inr (Or.inl rfl)); dsimp only at hbad; rcases hbad with hb | hb <;> omega
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 (-16777216) (Or.inr (Or.inr (Or.inl rfl))); dsimp only at hbad; rcases hbad with hb | hb <;> omega
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv 0 0 lou lov 0 hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inl rfl) rfl hdist_base
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv 0 (2^24) lou lov 16777216 hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inr (Or.inl rfl)) rfl hdist_base
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv (2^24) 0 lou lov (-16777216) hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inr (Or.inr (Or.inl rfl))) rfl hdist_base
       · exact absurd ⟨rfl, rfl⟩ hnot_both
     · rcases hsu with rfl | rfl <;> rcases hsv with rfl | rfl
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 0 (Or.inl rfl); dsimp only at hbad; rcases hbad with hb | hb <;> omega
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 33554432 (Or.inr (Or.inr (Or.inr (Or.inl rfl)))); dsimp only at hbad; rcases hbad with hb | hb <;> omega
-      · have hbad := hno_k24_25_clean v24 v19 v14 v11 u24 u19 u14 u11 (-33554432) (Or.inr (Or.inr (Or.inr (Or.inr rfl)))); dsimp only at hbad; rcases hbad with hb | hb <;> omega
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv 0 0 lou lov 0 hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inl rfl) rfl hdist_base
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv 0 (2^25) lou lov 33554432 hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) rfl hdist_base
+      · exact s3rk_k24_25_contra v24 v19 v14 v11 u24 u19 u14 u11 ru rv (2^25) 0 lou lov (-33554432) hlou hlov hru hrv hsu_le hsv_le hru_eq' hrv_eq' (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) rfl hdist_base
       · exact absurd ⟨rfl, rfl⟩ hnot_both
   rw [popcnt32_split8 xm]; omega
 
