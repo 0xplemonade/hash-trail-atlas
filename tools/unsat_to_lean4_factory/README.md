@@ -6,17 +6,25 @@ This directory contains our reusable, deterministic 4-stage pipeline that **auto
 
 | File | Description |
 |---|---|
-| [`unsat_to_lean4_factory.py`](unsat_to_lean4_factory.py) | **Factory v1 (H218):** Mines and proves `47` universal `0`-FN obstructions across SHA-256 `R=39` (`23` clauses), BLAKE3 `r=3` (`12` clauses), and SHA-3 `r=6/r=7` (`12` clauses). |
-| [`unsat_to_lean4_factory_v2.py`](unsat_to_lean4_factory_v2.py) | **Factory v2 (H224):** Extends v1 with a programmatic zero-overlap gate against v1's `47` clauses, mining and proving `60` brand-new `0`-FN obstructions across SHA-256 `CH18V20` + Stage-5 `dfs_el9` + `43R/44R` SFS (`30` clauses), SHA-3 `polar0` + `χ₅⁻¹` (`16` clauses), and BLAKE3 `r=3` `R0_Col → R0_Diag` rotation seams (`14` clauses). |
-| [`mined_clauses_cnf.json`](mined_clauses_cnf.json) | Exported v1 pack (`47` Lean-proved `0`-FN clauses with variable maps, orbit sizes, BCP trigger counts, and C99 filter expressions). |
-| [`mined_clauses_v2_cnf.json`](mined_clauses_v2_cnf.json) | Exported v2 pack (`60` Lean-proved `0`-FN clauses, programmatically verified non-overlapping with v1). |
+| [`unsat_to_lean4_factory.py`](unsat_to_lean4_factory.py) | **Factory v1 (H218):** Mines and proves `47` universal `0`-FN obstructions across SHA-256 `R=39` (`23`), BLAKE3 `r=3` (`12`), and SHA-3 `r=6/r=7` (`12`). |
+| [`unsat_to_lean4_factory_v2.py`](unsat_to_lean4_factory_v2.py) | **Factory v2 (H224):** Programmatic zero-overlap gate vs v1; mines and proves `60` clauses across SHA-256 `CH18V20`/Stage-5/`43R` (`30`), SHA-3 `polar0`/`χ₅⁻¹` (`16`), and BLAKE3 `rotr` seams (`14`). |
+| [`unsat_to_lean4_factory_v3.py`](unsat_to_lean4_factory_v3.py) | **Factory v3 (H233b):** Mines and proves `70` clauses across SHA-256 `dw18`/`Z_NEW` `S18`/`R=38` `dW[25]` (`36`) and SHA-3 `v5` passive + BLAKE3 feedforward (`34`). |
+| [`unsat_to_lean4_factory_v4.py`](unsat_to_lean4_factory_v4.py) | **Factory v4 (H242):** Mines and proves `70` clauses across SHA-256 `CH18V21` `dp8`/`43R` `add-xor` (`36`) and BLAKE3 `R0_C0/C2/D6` + SHA-3 `χ₅` bilinear (`34`). |
+| [`unsat_to_lean4_factory_v5.py`](unsat_to_lean4_factory_v5.py) | **Factory v5 (H249):** Mines and proves `78` clauses across SHA-256 `R10`/`R9`/`R15`/`dW[16]`/`43R` `BaseC` (`40`) and BLAKE3 `R0/R1` loop + SHA-3 `χ₅⁻¹`/`ker(θ)` (`38`). |
+| [`unsat_to_lean4_factory_v6.py`](unsat_to_lean4_factory_v6.py) | **Factory v6 (H253):** Mines and proves `80` clauses across SHA-256 Stage-1/2 `JointE8`/`R=38` Table 5 (`40`) and BLAKE3 `C2/C3/D47/k=5` + SHA-3 `χ₅` ANF/`RC4` (`40`). |
+| [`mined_clauses_cnf.json`](mined_clauses_cnf.json) .. [`mined_clauses_v6_cnf.json`](mined_clauses_v6_cnf.json) | Per-wave exported packs (`v1=47`, `v2=60`, `v3=70`, `v4=70`, `v5=78`, `v6=80`). |
+| [`mined_clauses_master_v1_v6.json`](mined_clauses_master_v1_v6.json) | Consolidated **`405`** unique non-overlapping Lean-4-proved `0`-FN clauses across `196` models (`sha256_r39`: `136`, `sha3_r6_r7`: `102`, `blake3_r3`: `98`, `sha256_sfs43`: `41`, `sha256_r38`: `28`). |
+| [`lean4_0fn_guard_pack_v2.h`](lean4_0fn_guard_pack_v2.h) | Drop-in strict ISO C99 / CUDA header with **`54` `L4GP_INLINE` functions (`46` guards + `8` helpers)**, `0` FN across verified witnesses (`0.419–1.907 ns/call` at `-O3`). |
 
-## Resulting Published Pure-Kernel Lean 4 Modules (`107` Clauses Total)
+## Resulting Published Pure-Kernel Lean 4 Modules (`405` Clauses Total + Guard-Pack Soundness)
 
-- [`../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256R39UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256R39UnsatObstructions.lean) (`23` theorems, v1)
-- [`../../blake3/proofs/AutoMinedBlake3AndSha3UnsatObstructions.lean`](../../blake3/proofs/AutoMinedBlake3AndSha3UnsatObstructions.lean) (`24` theorems, v1)
-- [`../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Ch18V20AndSfs43UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Ch18V20AndSfs43UnsatObstructions.lean) (`30` theorems, v2)
-- [`../../sha3/proofs/AutoMinedSha3Polar0AndBlake3R1UnsatObstructions.lean`](../../sha3/proofs/AutoMinedSha3Polar0AndBlake3R1UnsatObstructions.lean) (`32` theorems = `30` mined + `2` `chi5Inv` bijection laws, v2)
+- **v1 (47):** [`AutoMinedSha256R39UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256R39UnsatObstructions.lean) (`23`), [`AutoMinedBlake3AndSha3UnsatObstructions.lean`](../../blake3/proofs/AutoMinedBlake3AndSha3UnsatObstructions.lean) (`24`)
+- **v2 (60):** [`AutoMinedSha256Ch18V20AndSfs43UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Ch18V20AndSfs43UnsatObstructions.lean) (`30`), [`AutoMinedSha3Polar0AndBlake3R1UnsatObstructions.lean`](../../sha3/proofs/AutoMinedSha3Polar0AndBlake3R1UnsatObstructions.lean) (`32` = `30` mined + `2` `chi5Inv` bijections)
+- **v3 (70):** [`AutoMinedSha256Dw18ZNewAndR38UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Dw18ZNewAndR38UnsatObstructions.lean) (`36`), [`AutoMinedSha3V5PassiveAndBlake3FeedforwardUnsatObstructions.lean`](../../sha3/proofs/AutoMinedSha3V5PassiveAndBlake3FeedforwardUnsatObstructions.lean) (`34`)
+- **v4 (70):** [`AutoMinedSha256Ch18V21AndSfs43AddXorUnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Ch18V21AndSfs43AddXorUnsatObstructions.lean) (`36`), [`AutoMinedBlake3R0C0C2AndSha3Chi5BilinUnsatObstructions.lean`](../../blake3/proofs/AutoMinedBlake3R0C0C2AndSha3Chi5BilinUnsatObstructions.lean) (`34`)
+- **v5 (78):** [`AutoMinedSha256R10AndSfs43BaseCUnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256R10AndSfs43BaseCUnsatObstructions.lean) (`40`), [`AutoMinedBlake3R0R1LoopAndSha3Chi5InvUnsatObstructions.lean`](../../blake3/proofs/AutoMinedBlake3R0R1LoopAndSha3Chi5InvUnsatObstructions.lean) (`38`)
+- **v6 (80):** [`AutoMinedSha256Stage12AndR38Table5UnsatObstructions.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedSha256Stage12AndR38Table5UnsatObstructions.lean) (`40`), [`AutoMinedBlake3R0C2C3K5AndSha3Chi5AnfUnsatObstructions.lean`](../../blake3/proofs/AutoMinedBlake3R0C2C3K5AndSha3Chi5AnfUnsatObstructions.lean) (`40`)
+- **Guard-Pack Soundness:** [`AutoMinedCombinedGuardPackProofs.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedCombinedGuardPackProofs.lean) (`16`), [`AutoMinedCombinedGuardPackV2Proofs.lean`](../../sha256/r39_b31_k31_naf5/proofs/AutoMinedCombinedGuardPackV2Proofs.lean) (`20`)
 
 ## How It Works (Plain-English 4-Stage Pipeline)
 
@@ -65,3 +73,6 @@ Each entry contains the clause literals, `lean_var_map`, `orbit_size` (number of
 - **Devon Jonte (`devonjonte/hash-collision-frontier`)**
 - **`@omergoldz` (Omer Goldzweig)**
 - **`Zz-Crypt` (SHA-3-256 `r=6`, `PR #1963`)**
+- **`sullibar` (`abe0e400`, SHA-3-256 `r=5` online discovery)**
+- **`gbotrel` (`3d5fd428` / `3fa393c8`)**
+- **`mitchuski` (`d438593d`, `PR #1961`)**
