@@ -588,6 +588,27 @@ private theorem blake3G_mid_bc (a b c d x y : W) :
         injection hr2 with hc _
         exact ⟨hb, hc⟩
 
+/-- Helper: `recoverMsgFromIO` inverts `blake3G` on `(x, y)` in O(1) `whnf` work. -/
+private theorem blake3G_recoverMsgFromIO_left (a b c d x y a' b' c' d' : W)
+    (hg : blake3G a b c d x y = (a', b', c', d')) :
+    recoverMsgFromIO a b c d a' b' c' d' = (x, y) := by
+  dsimp only [blake3G] at hg
+  generalize ha1 : a + b + x = a1 at hg
+  generalize hd1 : ror32 (d ^^^ a1) 16 = d1 at hg
+  generalize hc1 : c + d1 = c1 at hg
+  generalize hb1 : ror32 (b ^^^ c1) 12 = b1 at hg
+  generalize ha2 : a1 + b1 + y = a2 at hg
+  generalize hd2 : ror32 (d1 ^^^ a2) 8 = d2 at hg
+  generalize hc2 : c1 + d2 = c2 at hg
+  generalize hb2 : ror32 (b1 ^^^ c2) 7 = b2 at hg
+  injection hg with ha' hr1; injection hr1 with hb' hr2; injection hr2 with hc' hd'
+  subst ha'; subst hb'; subst hc'; subst hd'
+  dsimp only [recoverMsgFromIO]
+  have hd1_r : rol32 d2 8 ^^^ a2 = d1 := by rw [← hd2, rol_ror32, xor_cancel_right]
+  have hb1_r : rol32 b2 7 ^^^ c2 = b1 := by rw [← hb2, rol_ror32, xor_cancel_right]
+  have ha1_r : rol32 d1 16 ^^^ d = a1 := by rw [← hd1, rol_ror32, BitVec.xor_comm d a1, xor_cancel_right]
+  rw [hd1_r, ha1_r, hb1_r, ← ha2, ← ha1, add_add_sub_ab, add_add_sub_ab]
+
 /-- Theorem 7a: Exact left-inverse law of `invertR0` — recovers ANY message `m` uniquely! -/
 theorem blake3R0_invert_left (v m : S16) :
     invertR0 v (blake3R0 v m) = m := by
@@ -608,36 +629,18 @@ theorem blake3R0_invert_left (v m : S16) :
   have hm5 := blake3G_mid_bc a1 b2 c3 d0 m10 m11
   have hm6 := blake3G_mid_bc a2 b3 c0 d1 m12 m13
   have hm7 := blake3G_mid_bc a3 b0 c1 d2 m14 m15
-  have hr4 := blake3G_recoverMsgFromBC_exact a0 b1 c2 d3 m8  m9
-  have hr5 := blake3G_recoverMsgFromBC_exact a1 b2 c3 d0 m10 m11
-  have hr6 := blake3G_recoverMsgFromBC_exact a2 b3 c0 d1 m12 m13
-  have hr7 := blake3G_recoverMsgFromBC_exact a3 b0 c1 d2 m14 m15
   rcases h4 : blake3G a0 b1 c2 d3 m8  m9  with ⟨e0, f5, g10, h15⟩
   rcases h5 : blake3G a1 b2 c3 d0 m10 m11 with ⟨e1, f6, g11, h12⟩
   rcases h6 : blake3G a2 b3 c0 d1 m12 m13 with ⟨e2, f7, g8,  h13⟩
   rcases h7 : blake3G a3 b0 c1 d2 m14 m15 with ⟨e3, f4, g9,  h14⟩
-  rw [h4] at hm4 hr4; rw [h5] at hm5 hr5; rw [h6] at hm6 hr6; rw [h7] at hm7 hr7
-  have hio_eq : ∀ a b c d x y a' b' c' d' : W,
-      blake3G a b c d x y = (a', b', c', d') →
-      recoverMsgFromIO a b c d a' b' c' d' = (x, y) := by
-    intro a b c d x y a' b' c' d' hg
-    have hbc := blake3G_recoverMsgFromBC_exact a b c d x y
-    rw [hg] at hbc
-    dsimp only [blake3G] at hg
-    injection hg with ha' hr1; injection hr1 with hb' hr2; injection hr2 with hc' hd'
-    dsimp only [recoverMsgFromIO]
-    have hb1_r : rol32 b' 7 ^^^ c' = ror32 (b ^^^ (c + ror32 (d ^^^ (a + b + x)) 16)) 12 := by
-      rw [← hb', rol_ror32, ← hc', xor_cancel_right]
-    have hd1_r : rol32 d' 8 ^^^ a' = ror32 (d ^^^ (a + b + x)) 16 := by
-      rw [← hd', rol_ror32, ← ha', xor_cancel_right]
-    have ha1_r : rol32 (rol32 d' 8 ^^^ a') 16 ^^^ d = a + b + x := by
-      rw [hd1_r, rol_ror32, BitVec.xor_comm d _, xor_cancel_right]
-    rw [ha1_r, hb1_r, ← ha', add_add_sub_ab, add_add_sub_ab]
-  dsimp only
-  simp only [hm4.1, hm4.2, hm5.1, hm5.2, hm6.1, hm6.2, hm7.1, hm7.2,
-             hbc0, hbc1, hbc2, hbc3]
-  rw [hio_eq _ _ _ _ _ _ _ _ _ _ h4, hio_eq _ _ _ _ _ _ _ _ _ _ h5,
-      hio_eq _ _ _ _ _ _ _ _ _ _ h6, hio_eq _ _ _ _ _ _ _ _ _ _ h7]
+  rw [h4] at hm4; rw [h5] at hm5; rw [h6] at hm6; rw [h7] at hm7
+  dsimp only at hm4 hm5 hm6 hm7 hbc0 hbc1 hbc2 hbc3 ⊢
+  rw [hm4.1, hm4.2, hm5.1, hm5.2, hm6.1, hm6.2, hm7.1, hm7.2,
+      hbc0, hbc1, hbc2, hbc3,
+      blake3G_recoverMsgFromIO_left _ _ _ _ _ _ _ _ _ _ h4,
+      blake3G_recoverMsgFromIO_left _ _ _ _ _ _ _ _ _ _ h5,
+      blake3G_recoverMsgFromIO_left _ _ _ _ _ _ _ _ _ _ h6,
+      blake3G_recoverMsgFromIO_left _ _ _ _ _ _ _ _ _ _ h7]
 
 /-- Theorem 7b: Exact right-inverse law of `invertR0` — EVERY post-Round-0 state `x`
     is hit by `invertR0 v x` for EVERY `v` (proving Round 0 is 100% free!). -/
