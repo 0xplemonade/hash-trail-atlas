@@ -166,8 +166,8 @@ def popcount32 (x : BitVec 32) : Nat :=
 -/
 theorem bit31_add_eq_sub (a : BitVec 32) :
     a + (1#32 <<< 31) = a - (1#32 <<< 31) := by
-  apply BitVec.eq_of_toNat_eq
-  simpa [BitVec.toNat_add, BitVec.toNat_sub] using congrArg (· % 4294967296) (Nat.add_comm a.toNat 2147483648)
+  have hneg : -(1#32 <<< 31) = (1#32 <<< 31) := by decide
+  rw [← BitVec.add_neg_eq_sub, hneg]
 
 /--
   Practical Use: Mechanism-A doubling theorem. Whenever bit 31 sits in S1(xE) with
@@ -473,6 +473,54 @@ theorem orbit2_r0_all16_dk_valid : orbit2ValidDkCount 0 = 16 := by decide
   3 dead (0/128: {9,10,11}), 28 at 16/128, 1 Mechanism-A wrap-doubled (32/128: r=8),
   and exact r=K-3 probability over 2^21: 3 at 0, 26 at 256 (2^-13), 3 at 512 (2^-12: {8,18,29}).
 -/
+private theorem orbit2_counts_q0 :
+    s1SatCount (rotl32 y0 0) = 16 ∧ s1SatCount (rotl32 y0 1) = 16 ∧
+    s1SatCount (rotl32 y0 2) = 16 ∧ s1SatCount (rotl32 y0 3) = 16 ∧
+    s1SatCount (rotl32 y0 4) = 16 ∧ s1SatCount (rotl32 y0 5) = 16 ∧
+    s1SatCount (rotl32 y0 6) = 16 ∧ s1SatCount (rotl32 y0 7) = 16 := by decide
+
+private theorem orbit2_counts_q1 :
+    s1SatCount (rotl32 y0 8) = 32  ∧ s1SatCount (rotl32 y0 9) = 0 ∧
+    s1SatCount (rotl32 y0 10) = 0  ∧ s1SatCount (rotl32 y0 11) = 0 ∧
+    s1SatCount (rotl32 y0 12) = 16 ∧ s1SatCount (rotl32 y0 13) = 16 ∧
+    s1SatCount (rotl32 y0 14) = 16 ∧ s1SatCount (rotl32 y0 15) = 16 := by decide
+
+private theorem orbit2_counts_q2 :
+    s1SatCount (rotl32 y0 16) = 16 ∧ s1SatCount (rotl32 y0 17) = 16 ∧
+    s1SatCount (rotl32 y0 18) = 16 ∧ s1SatCount (rotl32 y0 19) = 16 ∧
+    s1SatCount (rotl32 y0 20) = 16 ∧ s1SatCount (rotl32 y0 21) = 16 ∧
+    s1SatCount (rotl32 y0 22) = 16 ∧ s1SatCount (rotl32 y0 23) = 16 := by decide
+
+private theorem orbit2_counts_q3 :
+    s1SatCount (rotl32 y0 24) = 16 ∧ s1SatCount (rotl32 y0 25) = 16 ∧
+    s1SatCount (rotl32 y0 26) = 16 ∧ s1SatCount (rotl32 y0 27) = 16 ∧
+    s1SatCount (rotl32 y0 28) = 16 ∧ s1SatCount (rotl32 y0 29) = 16 ∧
+    s1SatCount (rotl32 y0 30) = 16 ∧ s1SatCount (rotl32 y0 31) = 16 := by decide
+
+private theorem orbit2_probs_q0 :
+    rK3ProbNum21 (rotl32 y0 0) = 256 ∧ rK3ProbNum21 (rotl32 y0 1) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 2) = 256 ∧ rK3ProbNum21 (rotl32 y0 3) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 4) = 256 ∧ rK3ProbNum21 (rotl32 y0 5) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 6) = 256 ∧ rK3ProbNum21 (rotl32 y0 7) = 256 := by decide
+
+private theorem orbit2_probs_q1 :
+    rK3ProbNum21 (rotl32 y0 8) = 512  ∧ rK3ProbNum21 (rotl32 y0 9) = 0 ∧
+    rK3ProbNum21 (rotl32 y0 10) = 0   ∧ rK3ProbNum21 (rotl32 y0 11) = 0 ∧
+    rK3ProbNum21 (rotl32 y0 12) = 256 ∧ rK3ProbNum21 (rotl32 y0 13) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 14) = 256 ∧ rK3ProbNum21 (rotl32 y0 15) = 256 := by decide
+
+private theorem orbit2_probs_q2 :
+    rK3ProbNum21 (rotl32 y0 16) = 256 ∧ rK3ProbNum21 (rotl32 y0 17) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 18) = 512 ∧ rK3ProbNum21 (rotl32 y0 19) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 20) = 256 ∧ rK3ProbNum21 (rotl32 y0 21) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 22) = 256 ∧ rK3ProbNum21 (rotl32 y0 23) = 256 := by decide
+
+private theorem orbit2_probs_q3 :
+    rK3ProbNum21 (rotl32 y0 24) = 256 ∧ rK3ProbNum21 (rotl32 y0 25) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 26) = 256 ∧ rK3ProbNum21 (rotl32 y0 27) = 256 ∧
+    rK3ProbNum21 (rotl32 y0 28) = 256 ∧ rK3ProbNum21 (rotl32 y0 29) = 512 ∧
+    rK3ProbNum21 (rotl32 y0 30) = 256 ∧ rK3ProbNum21 (rotl32 y0 31) = 256 := by decide
+
 theorem orbit2_all32_trichotomy_and_prob :
     let counts := (List.range 32).map (fun r => s1SatCount (rotl32 y0 r))
     let probs  := (List.range 32).map (fun r => rK3ProbNum21 (rotl32 y0 r))
@@ -485,7 +533,25 @@ theorem orbit2_all32_trichotomy_and_prob :
     probs.count 512 = 3 ∧
     rK3ProbNum21 (rotl32 y0 8) = 512 ∧
     rK3ProbNum21 (rotl32 y0 18) = 512 ∧
-    rK3ProbNum21 (rotl32 y0 29) = 512 := by decide
+    rK3ProbNum21 (rotl32 y0 29) = 512 := by
+  have c0 := orbit2_counts_q0; have c1 := orbit2_counts_q1
+  have c2 := orbit2_counts_q2; have c3 := orbit2_counts_q3
+  have p0 := orbit2_probs_q0; have p1 := orbit2_probs_q1
+  have p2 := orbit2_probs_q2; have p3 := orbit2_probs_q3
+  have hr : List.range 32 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
+                            16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31] := by decide
+  dsimp only
+  rw [hr]
+  simp only [List.map_cons, List.map_nil,
+    c0.1, c0.2.1, c0.2.2.1, c0.2.2.2.1, c0.2.2.2.2.1, c0.2.2.2.2.2.1, c0.2.2.2.2.2.2.1, c0.2.2.2.2.2.2.2,
+    c1.1, c1.2.1, c1.2.2.1, c1.2.2.2.1, c1.2.2.2.2.1, c1.2.2.2.2.2.1, c1.2.2.2.2.2.2.1, c1.2.2.2.2.2.2.2,
+    c2.1, c2.2.1, c2.2.2.1, c2.2.2.2.1, c2.2.2.2.2.1, c2.2.2.2.2.2.1, c2.2.2.2.2.2.2.1, c2.2.2.2.2.2.2.2,
+    c3.1, c3.2.1, c3.2.2.1, c3.2.2.2.1, c3.2.2.2.2.1, c3.2.2.2.2.2.1, c3.2.2.2.2.2.2.1, c3.2.2.2.2.2.2.2,
+    p0.1, p0.2.1, p0.2.2.1, p0.2.2.2.1, p0.2.2.2.2.1, p0.2.2.2.2.2.1, p0.2.2.2.2.2.2.1, p0.2.2.2.2.2.2.2,
+    p1.1, p1.2.1, p1.2.2.1, p1.2.2.2.1, p1.2.2.2.2.1, p1.2.2.2.2.2.1, p1.2.2.2.2.2.2.1, p1.2.2.2.2.2.2.2,
+    p2.1, p2.2.1, p2.2.2.1, p2.2.2.2.1, p2.2.2.2.2.1, p2.2.2.2.2.2.1, p2.2.2.2.2.2.2.1, p2.2.2.2.2.2.2.2,
+    p3.1, p3.2.1, p3.2.2.1, p3.2.2.2.1, p3.2.2.2.2.1, p3.2.2.2.2.2.1, p3.2.2.2.2.2.2.1, p3.2.2.2.2.2.2.2]
+  decide
 
 -- ============================================================================
 -- Section 5: Ch Ori-G Zero-RHS Fiber Theorem, Conservation & BIF Lower Bound
