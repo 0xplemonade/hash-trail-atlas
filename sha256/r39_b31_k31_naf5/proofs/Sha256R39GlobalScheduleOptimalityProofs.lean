@@ -195,133 +195,93 @@ private theorem singleBit_toNat (k : Nat) (hk : k < 32) : (singleBit k).toNat = 
   rw [BitVec.toNat_shiftLeft, show (1#32).toNat = 1 from rfl, Nat.shiftLeft_eq, Nat.one_mul]
   exact Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by omega) hk)
 
-private theorem parityNat_add (a b n : Nat) :
-    parityNat (a + b) n = xor (parityNat a n) (parityNat b (n / 2 ^ a)) := by
-  induction a generalizing n with
-  | zero => simp [parityNat]
-  | succ k ih =>
-    rw [Nat.succ_add, parityNat, parityNat, ih (n / 2), Bool.xor_assoc, Nat.div_div_eq_div_mul]
-    have : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
-    rw [this]
+private theorem bv32_xor_interchange (a b c d : BitVec 32) :
+    (a ^^^ b) ^^^ (c ^^^ d) = (a ^^^ c) ^^^ (b ^^^ d) := by
+  apply BitVec.eq_of_getLsbD_eq; intro i _
+  simp only [BitVec.getLsbD_xor]
+  cases a.getLsbD i <;> cases b.getLsbD i <;> cases c.getLsbD i <;> cases d.getLsbD i <;> rfl
 
-private def parity32Fast (x : BitVec 32) : Bool :=
-  let n := x.toNat
-  let p0 := parityNat 8 (n % 256)
-  let p1 := parityNat 8 ((n / 256) % 256)
-  let p2 := parityNat 8 ((n / 65536) % 256)
-  let p3 := parityNat 8 (n / 16777216)
-  xor (xor p0 p1) (xor p2 p3)
+private def parity32Swar (x : BitVec 32) : Bool :=
+  let x1 := x ^^^ (x >>> 16)
+  let x2 := x1 ^^^ (x1 >>> 8)
+  let x3 := x2 ^^^ (x2 >>> 4)
+  let x4 := x3 ^^^ (x3 >>> 2)
+  let x5 := x4 ^^^ (x4 >>> 1)
+  x5.getLsbD 0
 
-private theorem parityNat8_mod (n : Nat) : parityNat 8 (n % 256) = parityNat 8 n := by
-  have h : ∀ k n, parityNat k (n % 2 ^ k) = parityNat k n := by
-    intro k
-    induction k with
-    | zero => intro _; rfl
-    | succ m ih =>
-      intro n
-      rw [parityNat, parityNat]
-      have hmod : (n % 2 ^ (m + 1)) % 2 = n % 2 := by
-        rw [Nat.pow_succ, Nat.mod_mod_of_dvd _ (Nat.dvd_mul_left 2 (2 ^ m))]
-      have hdiv : (n % 2 ^ (m + 1)) / 2 = (n / 2) % 2 ^ m := by
-        rw [Nat.pow_succ, Nat.mul_comm (2 ^ m) 2, Nat.mod_mul_right_div_self]
-      rw [hmod, hdiv, ih (n / 2)]
-  exact h 8 n
+private theorem parity32Swar_zero : parity32Swar 0#32 = false := rfl
 
-private theorem parity32_eq_fast (x : BitVec 32) : parity32 x = parity32Fast x := by
-  unfold parity32 parity32Fast
-  change parityNat (8 + (8 + (8 + 8))) x.toNat = _
-  rw [parityNat_add 8, parityNat_add 8, parityNat_add 8]
-  simp only [Nat.div_div_eq_div_mul, parityNat8_mod, Bool.xor_assoc]
+private theorem fold_xor (k : Nat) (a b : BitVec 32) :
+    (a ^^^ b) ^^^ ((a ^^^ b) >>> k) = (a ^^^ (a >>> k)) ^^^ (b ^^^ (b >>> k)) := by
+  rw [shr_xor, bv32_xor_interchange]
 
-private def checkRowK (r : BitVec 32) (j k : Nat) : Bool :=
-  !(xor (parity32Fast (r &&& s0 (singleBit k))) ((singleBit k).getLsbD j))
+private def foldStep (k : Nat) (x : BitVec 32) : BitVec 32 := x ^^^ (x >>> k)
 
-private def checkRangeK (r : BitVec 32) (j lo : Nat) : Nat → Bool
-  | 0 => true
-  | len + 1 => checkRowK r j (lo + len) && checkRangeK r j lo len
+private theorem parity32Swar_xor (a b : BitVec 32) :
+    parity32Swar (a ^^^ b) = xor (parity32Swar a) (parity32Swar b) := by
+  change (foldStep 1 (foldStep 2 (foldStep 4 (foldStep 8 (foldStep 16 (a ^^^ b)))))).getLsbD 0 =
+    xor ((foldStep 1 (foldStep 2 (foldStep 4 (foldStep 8 (foldStep 16 a))))).getLsbD 0)
+        ((foldStep 1 (foldStep 2 (foldStep 4 (foldStep 8 (foldStep 16 b))))).getLsbD 0)
+  have hfold : ∀ k x y, foldStep k (x ^^^ y) = foldStep k x ^^^ foldStep k y := fun k x y => fold_xor k x y
+  rw [hfold 16, hfold 8, hfold 4, hfold 2, hfold 1]
+  exact BitVec.getLsbD_xor
 
-private theorem checkRangeK_sound (r : BitVec 32) (j lo : Nat) : ∀ len,
-    checkRangeK r j lo len = true → ∀ k, lo ≤ k → k < lo + len →
-    xor (parity32 (r &&& s0 (singleBit k))) ((singleBit k).getLsbD j) = false
-  | 0, _, k, hlo, hhi => by omega
-  | len + 1, h, k, hlo, hhi => by
-    unfold checkRangeK at h
-    rcases (Bool.and_eq_true _ _).mp h with ⟨h1, h2⟩
-    by_cases heq : k = lo + len
-    · subst heq
-      unfold checkRowK at h1
-      rw [parity32_eq_fast]
-      cases hx : xor (parity32Fast (r &&& s0 (singleBit (lo + len)))) ((singleBit (lo + len)).getLsbD j) <;>
-        simp [hx] at h1 ⊢
-    · exact checkRangeK_sound r j lo len h2 k hlo (by omega)
+private theorem parityNat_two_pow : ∀ (n k : Nat), k < n → parityNat n (2 ^ k) = true
+  | 0, k, hk => absurd hk (Nat.not_lt_zero k)
+  | n + 1, 0, _ => by
+    have hz : parityNat n 0 = false := by
+      induction n with
+      | zero => rfl
+      | succ m ih => unfold parityNat; simp [ih]
+    unfold parityNat
+    simp [hz]
+  | n + 1, k + 1, hk => by
+    unfold parityNat
+    have hpow : 2 ^ (k + 1) = 2 ^ k * 2 := Nat.pow_succ 2 k
+    have hmod : 2 ^ (k + 1) % 2 = 0 := by rw [hpow]; omega
+    have hdiv : 2 ^ (k + 1) / 2 = 2 ^ k := by rw [hpow]; exact Nat.mul_div_cancel _ (by omega)
+    rw [hmod, hdiv, parityNat_two_pow n k (by omega)]
+    rfl
 
-private def checkAllK32 (r : BitVec 32) (j : Nat) : Bool :=
-  checkRangeK r j 0 8 && checkRangeK r j 8 8 && checkRangeK r j 16 8 && checkRangeK r j 24 8
+private def all2 (f : Nat → Bool) (lo : Nat) : Bool := f lo && f (lo + 1)
+private def all4 (f : Nat → Bool) (lo : Nat) : Bool := all2 f lo && all2 f (lo + 2)
+private def all8 (f : Nat → Bool) (lo : Nat) : Bool := all4 f lo && all4 f (lo + 4)
 
-private theorem checkAllK32_sound (r : BitVec 32) (j : Nat) (h : checkAllK32 r j = true) :
-    ∀ k, k < 32 → xor (parity32 (r &&& s0 (singleBit k))) ((singleBit k).getLsbD j) = false := by
-  unfold checkAllK32 at h
-  rcases (Bool.and_eq_true _ _).mp h with ⟨h012, h3⟩
-  rcases (Bool.and_eq_true _ _).mp h012 with ⟨h01, h2⟩
-  rcases (Bool.and_eq_true _ _).mp h01 with ⟨h0, h1⟩
-  intro k hk
-  by_cases c0 : k < 8
-  · exact checkRangeK_sound r j 0 8 h0 k (by omega) (by omega)
-  by_cases c1 : k < 16
-  · exact checkRangeK_sound r j 8 8 h1 k (by omega) (by omega)
-  by_cases c2 : k < 24
-  · exact checkRangeK_sound r j 16 8 h2 k (by omega) (by omega)
-  · exact checkRangeK_sound r j 24 8 h3 k (by omega) (by omega)
+private theorem all2_sound (f : Nat → Bool) (lo : Nat) (h : all2 f lo = true) (k : Nat)
+    (hlo : lo ≤ k) (hhi : k < lo + 2) : f k = true := by
+  unfold all2 at h
+  rcases (Bool.and_eq_true _ _).mp h with ⟨h0, h1⟩
+  have hk : k = lo ∨ k = lo + 1 := by omega
+  rcases hk with rfl | rfl <;> assumption
 
-private theorem s0Inv_row_eq (i : Fin 32) :
-    ∀ k, k < 32 → xor (parity32 (s0InvRow i &&& s0 (singleBit k))) ((singleBit k).getLsbD i.val) = false := by
-  have hcheck : ∀ (r : BitVec 32) (j : Nat),
-      checkRangeK r j 0 8 = true → checkRangeK r j 8 8 = true →
-      checkRangeK r j 16 8 = true → checkRangeK r j 24 8 = true →
-      s0InvRow i = r → i.val = j →
-      ∀ k, k < 32 → xor (parity32 (s0InvRow i &&& s0 (singleBit k))) ((singleBit k).getLsbD i.val) = false := by
-    intro r j h0 h1 h2 h3 hr hj
-    rw [hr, hj]
-    exact checkAllK32_sound r j (by unfold checkAllK32; rw [h0, h1, h2, h3]; rfl)
-  rcases i with ⟨v, hv⟩
-  match v, hv with
-  | 0, _  => exact hcheck 0x677ea129#32 0  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 1, _  => exact hcheck 0xcefd4252#32 1  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 2, _  => exact hcheck 0xb3bf5094#32 2  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 3, _  => exact hcheck 0x2e45d431#32 3  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 4, _  => exact hcheck 0x5c8ba862#32 4  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 5, _  => exact hcheck 0xde69f1ed#32 5  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 6, _  => exact hcheck 0xf5e896c3#32 6  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 7, _  => exact hcheck 0xa2ea589f#32 7  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 8, _  => exact hcheck 0x6b91650e#32 8  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 9, _  => exact hcheck 0xd722ca1c#32 9  (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 10, _ => exact hcheck 0xe77ee121#32 10 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 11, _ => exact hcheck 0xe0b81672#32 11 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 12, _ => exact hcheck 0xef35f8d4#32 12 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 13, _ => exact hcheck 0xf02e2598#32 13 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 14, _ => exact hcheck 0xa9673e29#32 14 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 15, _ => exact hcheck 0x7c8ba862#32 15 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 16, _ => exact hcheck 0x9e69f1ed#32 16 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 17, _ => exact hcheck 0x75e896c3#32 17 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 18, _ => exact hcheck 0x8caf8caf#32 18 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 19, _ => exact hcheck 0x371acd6e#32 19 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 20, _ => exact hcheck 0x094b3bf5#32 20 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 21, _ => exact hcheck 0x129677ea#32 21 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 22, _ => exact hcheck 0x42524efd#32 22 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 23, _ => exact hcheck 0x84a49dfa#32 23 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 24, _ => exact hcheck 0x270cefc4#32 24 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 25, _ => exact hcheck 0x4e19df88#32 25 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 26, _ => exact hcheck 0x9c33bf10#32 26 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 27, _ => exact hcheck 0x715c0b39#32 27 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 28, _ => exact hcheck 0x85c6b75b#32 28 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 29, _ => exact hcheck 0x25c8ba86#32 29 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 30, _ => exact hcheck 0x4b91750c#32 30 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | 31, _ => exact hcheck 0x9722ea18#32 31 (by decide) (by decide) (by decide) (by decide) rfl rfl
-  | n + 32, h => exact absurd h (Nat.not_lt.mpr (Nat.le_add_left 32 n))
+private theorem all4_sound (f : Nat → Bool) (lo : Nat) (h : all4 f lo = true) (k : Nat)
+    (hlo : lo ≤ k) (hhi : k < lo + 4) : f k = true := by
+  unfold all4 at h
+  rcases (Bool.and_eq_true _ _).mp h with ⟨h0, h1⟩
+  by_cases hlt : k < lo + 2
+  · exact all2_sound f lo h0 k hlo hlt
+  · exact all2_sound f (lo + 2) h1 k (by omega) hhi
 
-private theorem s0Inv_basis_ok :
-    ∀ (i k : Fin 32), xor (parity32 (s0InvRow i &&& s0 (singleBit k.val))) ((singleBit k.val).getLsbD i.val) = false :=
-  fun i k => s0Inv_row_eq i k.val k.isLt
+private theorem all8_sound (f : Nat → Bool) (lo : Nat) (h : all8 f lo = true) (k : Nat)
+    (hlo : lo ≤ k) (hhi : k < lo + 8) : f k = true := by
+  unfold all8 at h
+  rcases (Bool.and_eq_true _ _).mp h with ⟨h0, h1⟩
+  by_cases hlt : k < lo + 4
+  · exact all4_sound f lo h0 k hlo hlt
+  · exact all4_sound f (lo + 4) h1 k (by omega) hhi
+
+private theorem all32_sound (f : Nat → Bool)
+    (h0 : all8 f 0 = true) (h1 : all8 f 8 = true)
+    (h2 : all8 f 16 = true) (h3 : all8 f 24 = true) :
+    ∀ k : Fin 32, f k.val = true := by
+  intro k
+  by_cases c0 : k.val < 8
+  · exact all8_sound f 0 h0 k.val (by omega) c0
+  by_cases c1 : k.val < 16
+  · exact all8_sound f 8 h1 k.val (by omega) c1
+  by_cases c2 : k.val < 24
+  · exact all8_sound f 16 h2 k.val (by omega) c2
+  · exact all8_sound f 24 h3 k.val (by omega) k.isLt
 
 /-- Generic GF(2) linear functional identity via checking the 32 basis vectors `2^k`. -/
 private theorem gf2_lin_eq_of_basis
@@ -375,6 +335,138 @@ private theorem gf2_lin_eq_of_basis
       by_cases heq : i = k
       · subst heq; exact hbf
       · exact hx i (by omega)
+
+private theorem parity32Swar_singleBit_ok :
+    ∀ k : Fin 32, parity32Swar (singleBit k.val) = true :=
+  all32_sound (fun k => parity32Swar (singleBit k))
+    (by decide) (by decide) (by decide) (by decide)
+
+private theorem parity32_eq_swar (x : BitVec 32) : parity32 x = parity32Swar x := by
+  have h := gf2_lin_eq_of_basis
+    (fun y => xor (parity32 y) (parity32Swar y))
+    (by simp [parity32_zero, parity32Swar_zero])
+    (fun a b => by
+      rw [parity32_xor, parity32Swar_xor]
+      cases parity32 a <;> cases parity32 b <;>
+      cases parity32Swar a <;> cases parity32Swar b <;> rfl)
+    (fun k => by
+      have hp : parity32 (singleBit k.val) = true := by
+        unfold parity32
+        rw [singleBit_toNat k.val k.isLt]
+        exact parityNat_two_pow 32 k.val k.isLt
+      rw [hp, parity32Swar_singleBit_ok k]
+      rfl)
+    x
+  cases ha : parity32 x <;> cases hb : parity32Swar x <;> rw [ha, hb] at h <;> cases h <;> rfl
+
+private def s0BasisFn : Nat → BitVec 32
+  | 0  => 0x02004000#32
+  | 1  => 0x04008000#32
+  | 2  => 0x08010000#32
+  | 3  => 0x10020001#32
+  | 4  => 0x20040002#32
+  | 5  => 0x40080004#32
+  | 6  => 0x80100008#32
+  | 7  => 0x00200011#32
+  | 8  => 0x00400022#32
+  | 9  => 0x00800044#32
+  | 10 => 0x01000088#32
+  | 11 => 0x02000110#32
+  | 12 => 0x04000220#32
+  | 13 => 0x08000440#32
+  | 14 => 0x10000880#32
+  | 15 => 0x20001100#32
+  | 16 => 0x40002200#32
+  | 17 => 0x80004400#32
+  | 18 => 0x00008801#32
+  | 19 => 0x00011002#32
+  | 20 => 0x00022004#32
+  | 21 => 0x00044008#32
+  | 22 => 0x00088010#32
+  | 23 => 0x00110020#32
+  | 24 => 0x00220040#32
+  | 25 => 0x00440080#32
+  | 26 => 0x00880100#32
+  | 27 => 0x01100200#32
+  | 28 => 0x02200400#32
+  | 29 => 0x04400800#32
+  | 30 => 0x08801000#32
+  | 31 => 0x11002000#32
+  | _  => 0#32
+
+private theorem s0_singleBit_eq_basis :
+    ∀ k : Fin 32, s0 (singleBit k.val) = s0BasisFn k.val := by
+  decide
+
+private theorem singleBit_getLsbD_eq_beq (k j : Nat) (hk : k < 32) :
+    (singleBit k).getLsbD j = (k == j) := by
+  change (singleBit k).toNat.testBit j = (k == j)
+  rw [singleBit_toNat k hk, Nat.testBit_two_pow]
+  cases h : (k == j) <;> simp_all
+
+private def checkRowKFast (r : BitVec 32) (j k : Nat) : Bool :=
+  !(xor (parity32Swar (r &&& s0BasisFn k)) (k == j))
+
+private theorem checkRowKFast_ok (r : BitVec 32) (j : Nat)
+    (h0 : all8 (checkRowKFast r j) 0 = true)
+    (h1 : all8 (checkRowKFast r j) 8 = true)
+    (h2 : all8 (checkRowKFast r j) 16 = true)
+    (h3 : all8 (checkRowKFast r j) 24 = true) :
+    ∀ k : Fin 32, xor (parity32 (r &&& s0 (singleBit k.val))) ((singleBit k.val).getLsbD j) = false := by
+  intro k
+  have hf := all32_sound (checkRowKFast r j) h0 h1 h2 h3 k
+  unfold checkRowKFast at hf
+  rw [parity32_eq_swar, s0_singleBit_eq_basis k, singleBit_getLsbD_eq_beq k.val j k.isLt]
+  cases hx : xor (parity32Swar (r &&& s0BasisFn k.val)) (k.val == j) <;> simp [hx] at hf ⊢
+
+private theorem s0Inv_basis_ok :
+    ∀ (i k : Fin 32), xor (parity32 (s0InvRow i &&& s0 (singleBit k.val))) ((singleBit k.val).getLsbD i.val) = false := by
+  intro i
+  have hcheck : ∀ (r : BitVec 32) (j : Nat),
+      all8 (checkRowKFast r j) 0 = true →
+      all8 (checkRowKFast r j) 8 = true →
+      all8 (checkRowKFast r j) 16 = true →
+      all8 (checkRowKFast r j) 24 = true →
+      s0InvRow i = r → i.val = j →
+      ∀ k : Fin 32, xor (parity32 (s0InvRow i &&& s0 (singleBit k.val))) ((singleBit k.val).getLsbD i.val) = false := by
+    intro r j h0 h1 h2 h3 hr hj
+    rw [hr, hj]
+    exact checkRowKFast_ok r j h0 h1 h2 h3
+  rcases i with ⟨v, hv⟩
+  match v, hv with
+  | 0, _  => exact hcheck 0x677ea129#32 0  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 1, _  => exact hcheck 0xcefd4252#32 1  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 2, _  => exact hcheck 0xb3bf5094#32 2  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 3, _  => exact hcheck 0x2e45d431#32 3  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 4, _  => exact hcheck 0x5c8ba862#32 4  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 5, _  => exact hcheck 0xde69f1ed#32 5  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 6, _  => exact hcheck 0xf5e896c3#32 6  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 7, _  => exact hcheck 0xa2ea589f#32 7  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 8, _  => exact hcheck 0x6b91650e#32 8  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 9, _  => exact hcheck 0xd722ca1c#32 9  (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 10, _ => exact hcheck 0xe77ee121#32 10 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 11, _ => exact hcheck 0xe0b81672#32 11 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 12, _ => exact hcheck 0xef35f8d4#32 12 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 13, _ => exact hcheck 0xf02e2598#32 13 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 14, _ => exact hcheck 0xa9673e29#32 14 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 15, _ => exact hcheck 0x7c8ba862#32 15 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 16, _ => exact hcheck 0x9e69f1ed#32 16 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 17, _ => exact hcheck 0x75e896c3#32 17 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 18, _ => exact hcheck 0x8caf8caf#32 18 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 19, _ => exact hcheck 0x371acd6e#32 19 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 20, _ => exact hcheck 0x094b3bf5#32 20 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 21, _ => exact hcheck 0x129677ea#32 21 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 22, _ => exact hcheck 0x42524efd#32 22 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 23, _ => exact hcheck 0x84a49dfa#32 23 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 24, _ => exact hcheck 0x270cefc4#32 24 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 25, _ => exact hcheck 0x4e19df88#32 25 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 26, _ => exact hcheck 0x9c33bf10#32 26 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 27, _ => exact hcheck 0x715c0b39#32 27 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 28, _ => exact hcheck 0x85c6b75b#32 28 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 29, _ => exact hcheck 0x25c8ba86#32 29 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 30, _ => exact hcheck 0x4b91750c#32 30 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | 31, _ => exact hcheck 0x9722ea18#32 31 (by decide) (by decide) (by decide) (by decide) rfl rfl
+  | n + 32, h => exact absurd h (Nat.not_lt.mpr (Nat.le_add_left 32 n))
 
 /-- Headline 0: `s0` is strictly injective over all `2^32` `BitVec 32` words (via GF(2) inverse rows). -/
 theorem s0_eq_zero_iff_zero (x : BitVec 32) (hx : s0 x = 0#32) : x = 0#32 := by
@@ -534,74 +626,100 @@ private theorem dualRes_xor (e : Nat × BitVec 32 × BitVec 32 × Bool) (a b : B
   cases a.getLsbD pc <;> cases b.getLsbD pc <;>
   cases a.getLsbD 13 <;> cases b.getLsbD 13 <;> rfl
 
-private def commBasisList : List (BitVec 32) := [
-  0x00009410#32, 0x00012820#32, 0x00025040#32, 0x00040080#32,
-  0x00080100#32, 0x00100200#32, 0x00200400#32, 0x00000800#32,
-  0x00001000#32, 0x00002000#32, 0x02000000#32, 0x04000000#32,
-  0x08000000#32, 0x10000000#32, 0x20000000#32, 0x40000000#32,
-  0x80000000#32, 0x20000000#32, 0x40400000#32, 0xa0800000#32,
-  0x41000000#32, 0x82000000#32, 0x04000000#32, 0x08000000#32,
-  0x10000000#32, 0x20000000#32, 0x40000000#32, 0x80000000#32,
-  0x00000000#32, 0x00000000#32, 0x00000000#32, 0x00000000#32
-]
+private def commBasisFn : Nat → BitVec 32
+  | 0  => 0x00009410#32
+  | 1  => 0x00012820#32
+  | 2  => 0x00025040#32
+  | 3  => 0x00040080#32
+  | 4  => 0x00080100#32
+  | 5  => 0x00100200#32
+  | 6  => 0x00200400#32
+  | 7  => 0x00000800#32
+  | 8  => 0x00001000#32
+  | 9  => 0x00002000#32
+  | 10 => 0x02000000#32
+  | 11 => 0x04000000#32
+  | 12 => 0x08000000#32
+  | 13 => 0x10000000#32
+  | 14 => 0x20000000#32
+  | 15 => 0x40000000#32
+  | 16 => 0x80000000#32
+  | 17 => 0x20000000#32
+  | 18 => 0x40400000#32
+  | 19 => 0xa0800000#32
+  | 20 => 0x41000000#32
+  | 21 => 0x82000000#32
+  | 22 => 0x04000000#32
+  | 23 => 0x08000000#32
+  | 24 => 0x10000000#32
+  | 25 => 0x20000000#32
+  | 26 => 0x40000000#32
+  | 27 => 0x80000000#32
+  | _  => 0x00000000#32
 
-private def commS0BasisList : List (BitVec 32) := [
-  0x00000000#32, 0x00000000#32, 0x00000000#32, 0x20009410#32,
-  0x40412820#32, 0xa0825040#32, 0x41040080#32, 0x82089510#32,
-  0x04112a20#32, 0x08225440#32, 0x10040880#32, 0x20081100#32,
-  0x40102200#32, 0x82200400#32, 0x04000800#32, 0x08001000#32,
-  0x10002000#32, 0x22000000#32, 0x44009410#32, 0x88012820#32,
-  0x30025040#32, 0x60440080#32, 0xe0880100#32, 0xc1100200#32,
-  0xa2200400#32, 0x44400800#32, 0xa8801000#32, 0x51002000#32,
-  0xa0000000#32, 0x40000000#32, 0x80000000#32, 0x00000000#32
-]
+private def commS0BasisFn : Nat → BitVec 32
+  | 3  => 0x20009410#32
+  | 4  => 0x40412820#32
+  | 5  => 0xa0825040#32
+  | 6  => 0x41040080#32
+  | 7  => 0x82089510#32
+  | 8  => 0x04112a20#32
+  | 9  => 0x08225440#32
+  | 10 => 0x10040880#32
+  | 11 => 0x20081100#32
+  | 12 => 0x40102200#32
+  | 13 => 0x82200400#32
+  | 14 => 0x04000800#32
+  | 15 => 0x08001000#32
+  | 16 => 0x10002000#32
+  | 17 => 0x22000000#32
+  | 18 => 0x44009410#32
+  | 19 => 0x88012820#32
+  | 20 => 0x30025040#32
+  | 21 => 0x60440080#32
+  | 22 => 0xe0880100#32
+  | 23 => 0xc1100200#32
+  | 24 => 0xa2200400#32
+  | 25 => 0x44400800#32
+  | 26 => 0xa8801000#32
+  | 27 => 0x51002000#32
+  | 28 => 0xa0000000#32
+  | 29 => 0x40000000#32
+  | 30 => 0x80000000#32
+  | _  => 0x00000000#32
 
 private theorem comm_singleBit_eq_basis :
-    ∀ k : Fin 32, comm (singleBit k.val) = commBasisList.getD k.val 0#32 := by
+    ∀ k : Fin 32, comm (singleBit k.val) = commBasisFn k.val := by
   decide
 
 private theorem commS0_singleBit_eq_basis :
-    ∀ k : Fin 32, comm (s0 (singleBit k.val)) = commS0BasisList.getD k.val 0#32 := by
+    ∀ k : Fin 32, comm (s0 (singleBit k.val)) = commS0BasisFn k.val := by
   decide
 
 private def dualResFast (e : Nat × BitVec 32 × BitVec 32 × Bool) (k : Nat) : Bool :=
   let (pc, ai, bi, c13) := e
-  let sb := singleBit k
-  xor (xor (parity32Fast (ai &&& commBasisList.getD k 0#32)) (parity32Fast (bi &&& commS0BasisList.getD k 0#32)))
-      (xor (sb.getLsbD pc) (if c13 then sb.getLsbD 13 else false))
-
-private def checkDualFast (e : Nat × BitVec 32 × BitVec 32 × Bool) (lo : Nat) : Nat → Bool
-  | 0 => true
-  | len + 1 => !(dualResFast e (lo + len)) && checkDualFast e lo len
-
-private theorem checkDualFast_sound (e : Nat × BitVec 32 × BitVec 32 × Bool) (lo : Nat) : ∀ len,
-    checkDualFast e lo len = true → ∀ k, lo ≤ k → k < lo + len → dualResFast e k = false
-  | 0, _, k, hlo, hhi => by omega
-  | len + 1, h, k, hlo, hhi => by
-    unfold checkDualFast at h
-    rcases (Bool.and_eq_true _ _).mp h with ⟨h1, h2⟩
-    by_cases heq : k = lo + len
-    · subst heq; cases hx : dualResFast e (lo + len) <;> simp [hx] at h1 ⊢
-    · exact checkDualFast_sound e lo len h2 k hlo (by omega)
+  !(xor (xor (parity32Swar (ai &&& commBasisFn k)) (parity32Swar (bi &&& commS0BasisFn k)))
+        (xor (k == pc) (if c13 then (k == 13) else false)))
 
 private theorem checkDualFast32 (e : Nat × BitVec 32 × BitVec 32 × Bool)
-    (h0 : checkDualFast e 0 8 = true) (h1 : checkDualFast e 8 8 = true)
-    (h2 : checkDualFast e 16 8 = true) (h3 : checkDualFast e 24 8 = true) :
+    (h0 : all8 (dualResFast e) 0 = true) (h1 : all8 (dualResFast e) 8 = true)
+    (h2 : all8 (dualResFast e) 16 = true) (h3 : all8 (dualResFast e) 24 = true) :
     ∀ k : Fin 32, dualRes e (singleBit k.val) = false := by
   intro k
-  have hf : dualResFast e k.val = false := by
-    by_cases c0 : k.val < 8
-    · exact checkDualFast_sound e 0 8 h0 k.val (by omega) (by omega)
-    by_cases c1 : k.val < 16
-    · exact checkDualFast_sound e 8 8 h1 k.val (by omega) (by omega)
-    by_cases c2 : k.val < 24
-    · exact checkDualFast_sound e 16 8 h2 k.val (by omega) (by omega)
-    · exact checkDualFast_sound e 24 8 h3 k.val (by omega) (by omega)
-  unfold dualRes dualResFast at *
   rcases e with ⟨pc, ai, bi, c13⟩
-  dsimp only at hf ⊢
-  rw [comm_singleBit_eq_basis k, commS0_singleBit_eq_basis k, parity32_eq_fast, parity32_eq_fast]
-  exact hf
+  have hf := all32_sound (dualResFast (pc, ai, bi, c13)) h0 h1 h2 h3 k
+  change !(xor (xor (parity32Swar (ai &&& commBasisFn k.val)) (parity32Swar (bi &&& commS0BasisFn k.val)))
+               (xor (k.val == pc) (if c13 then (k.val == 13) else false))) = true at hf
+  change xor (xor (parity32 (ai &&& comm (singleBit k.val))) (parity32 (bi &&& comm (s0 (singleBit k.val)))))
+             (xor ((singleBit k.val).getLsbD pc) (if c13 then (singleBit k.val).getLsbD 13 else false)) = false
+  rw [parity32_eq_swar, parity32_eq_swar,
+      comm_singleBit_eq_basis k, commS0_singleBit_eq_basis k,
+      singleBit_getLsbD_eq_beq k.val pc k.isLt,
+      singleBit_getLsbD_eq_beq k.val 13 k.isLt]
+  cases hx : xor (xor (parity32Swar (ai &&& commBasisFn k.val)) (parity32Swar (bi &&& commS0BasisFn k.val)))
+                 (xor (k.val == pc) (if c13 then (k.val == 13) else false))
+  · rfl
+  · rw [hx] at hf; cases hf
 
 private theorem dualCert_basis_ok :
     ∀ e ∈ dualCert, ∀ k : Fin 32, dualRes e (singleBit k.val) = false := by
