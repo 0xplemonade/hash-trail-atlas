@@ -983,6 +983,27 @@ private theorem sub_mod16_of_s1_9 (a b : BitVec 32) (h : S1 (a ^^^ b) &&& 0xf#32
   rw [he1, he2]
   exact hre _ _ _ _ m (bvBit_le1 _ 0) (bvBit_le1 _ 0) (bvBit_le1 _ 3) (bvBit_le1 _ 3) h0v h3v
 
+private theorem bv32_add_mod16 (a b : BitVec 32) :
+    (a + b).toNat % 16 = (a.toNat + b.toNat) % 16 := by
+  rw [BitVec.toNat_add]
+  exact Nat.mod_mod_of_dvd _ (⟨2 ^ 28, rfl⟩ : 16 ∣ 2 ^ 32)
+
+private theorem bv32_sub_mod16 (a b : BitVec 32) :
+    (a - b).toNat % 16 = (16 + a.toNat % 16 - b.toNat % 16) % 16 := by
+  have ha : a.toNat < 2 ^ 32 := a.isLt
+  have hb : b.toNat < 2 ^ 32 := b.isLt
+  rw [BitVec.toNat_sub]
+  have hmod : (2 ^ 32 - b.toNat + a.toNat) % 2 ^ 32 % 16 = (2 ^ 32 - b.toNat + a.toNat) % 16 :=
+    Nat.mod_mod_of_dvd _ ⟨2 ^ 28, rfl⟩
+  rw [hmod]
+  have hqa : a.toNat = 16 * (a.toNat / 16) + a.toNat % 16 := (Nat.div_add_mod a.toNat 16).symm
+  have hqb : b.toNat = 16 * (b.toNat / 16) + b.toNat % 16 := (Nat.div_add_mod b.toNat 16).symm
+  have hq : b.toNat / 16 < 2 ^ 28 := by omega
+  have hdecomp : 2 ^ 32 - b.toNat + a.toNat =
+      16 * (2 ^ 28 - 1 - b.toNat / 16 + a.toNat / 16) + (16 + a.toNat % 16 - b.toNat % 16) := by
+    omega
+  rw [hdecomp, Nat.mul_add_mod]
+
 private theorem ch_mod16_bound (x d e f g df dg : BitVec 32)
     (hdf : df.toNat % 16 = 0) (hdg : dg.toNat % 16 = 0)
     (hxe : e ^^^ (e + d) = x) (hx2 : x.getLsbD 2 = false) (hx3 : x.getLsbD 3 = false) :
@@ -991,7 +1012,8 @@ private theorem ch_mod16_bound (x d e f g df dg : BitVec 32)
   have hadd_bit : ∀ (u du : BitVec 32) (k : Nat), du.toNat % 16 = 0 → k < 4 → (u + du).getLsbD k = u.getLsbD k := by
     intro u du k hdu hk
     have hm : (u + du).toNat % 16 = u.toNat % 16 := by
-      rw [BitVec.toNat_add]; have := u.isLt; have := du.isLt; omega
+      rw [bv32_add_mod16]
+      omega
     have ht := congrArg (fun n => n.testBit k) hm
     change ((u + du).toNat % 2 ^ 4).testBit k = (u.toNat % 2 ^ 4).testBit k at ht
     rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow] at ht
@@ -1019,10 +1041,6 @@ private theorem ch_mod16_bound (x d e f g df dg : BitVec 32)
   have hb0 : bvBit (ch32 e f g) 0 ≤ 1 := by dsimp [bvBit]; split <;> omega
   have hb1 : bvBit (ch32 e f g) 1 ≤ 1 := by dsimp [bvBit]; split <;> omega
   dsimp only
-  have hsub : (ch32 (e + d) (f + df) (g + dg) - ch32 e f g).toNat % 16 =
-              (16 + (ch32 (e + d) (f + df) (g + dg)).toNat % 16 - (ch32 e f g).toNat % 16) % 16 := by
-    rw [BitVec.toNat_sub]
-    have := (ch32 (e + d) (f + df) (g + dg)).isLt; have := (ch32 e f g).isLt; omega
   have hmod_arith : ∀ x y x0 x1 x2 x3 y0 y1 y2 y3 : Nat,
       x % 16 = x0 + 2 * x1 + 4 * x2 + 8 * x3 →
       y % 16 = y0 + 2 * y1 + 4 * y2 + 8 * y3 →
@@ -1043,7 +1061,7 @@ private theorem ch_mod16_bound (x d e f g df dg : BitVec 32)
     · right
       have : (16 + (x0 + 2 * x1) - (y0 + 2 * y1)) % 16 = 16 + (x0 + 2 * x1) - (y0 + 2 * y1) := by omega
       omega
-  rw [hsub]
+  rw [bv32_sub_mod16]
   exact hmod_arith (ch32 (e + d) (f + df) (g + dg)).toNat (ch32 e f g).toNat
     (bvBit (ch32 (e + d) (f + df) (g + dg)) 0) (bvBit (ch32 (e + d) (f + df) (g + dg)) 1)
     (bvBit (ch32 (e + d) (f + df) (g + dg)) 2) (bvBit (ch32 (e + d) (f + df) (g + dg)) 3)
@@ -1064,7 +1082,7 @@ theorem t1_e8s2_r18_01084801_unsat (e17 e16 e15 : BitVec 32)
     rfl rfl hx rfl rfl
   intro heq
   have ht := congrArg (fun v => v.toNat % 16) heq
-  rw [BitVec.toNat_add] at ht
+  rw [bv32_add_mod16] at ht
   have h15 : (0x8007ffbf#32 : BitVec 32).toNat % 16 = 15 := rfl
   rw [h15] at ht
   omega
@@ -1083,7 +1101,7 @@ theorem t1_e8s2_r18_01054803_unsat (e17 e16 e15 : BitVec 32)
     rfl rfl hx rfl rfl
   intro heq
   have ht := congrArg (fun v => v.toNat % 16) heq
-  rw [BitVec.toNat_add] at ht
+  rw [bv32_add_mod16] at ht
   have h15 : (0x8007ffbf#32 : BitVec 32).toNat % 16 = 15 := rfl
   rw [h15] at ht
   omega
