@@ -301,10 +301,76 @@ private theorem sumRangeBal_eq_zero (g : Nat → Nat) (base d : Nat)
     have h2 := ih (base + 2 ^ d) (fun k hk1 hk2 => h k (by omega) (by rw [Nat.pow_succ]; omega))
     rw [h1, h2]
 
+private theorem chi5_no_dim3_m1_1 : countDim3AffineCosetsForM1 1#5 1 = 0 := rfl
+private theorem chi5_no_dim3_m1_2 : countDim3AffineCosetsForM1 2#5 2 = 0 := rfl
+private theorem chi5_no_dim3_m1_3 : countDim3AffineCosetsForM1 3#5 3 = 0 := rfl
+private theorem chi5_no_dim3_m1_4 : countDim3AffineCosetsForM1 4#5 4 = 0 := rfl
+private theorem chi5_no_dim3_m1_5 : countDim3AffineCosetsForM1 5#5 5 = 0 := rfl
+private theorem chi5_no_dim3_m1_6 : countDim3AffineCosetsForM1 6#5 6 = 0 := rfl
+private theorem chi5_no_dim3_m1_7 : countDim3AffineCosetsForM1 7#5 7 = 0 := rfl
+private theorem chi5_no_dim3_m1_8 : countDim3AffineCosetsForM1 8#5 8 = 0 := rfl
+private theorem chi5_no_dim3_m1_9 : countDim3AffineCosetsForM1 9#5 9 = 0 := rfl
+private theorem chi5_no_dim3_m1_10 : countDim3AffineCosetsForM1 10#5 10 = 0 := rfl
+private theorem chi5_no_dim3_m1_11 : countDim3AffineCosetsForM1 11#5 11 = 0 := rfl
+private theorem chi5_no_dim3_m1_12 : countDim3AffineCosetsForM1 12#5 12 = 0 := rfl
+private theorem chi5_no_dim3_m1_13 : countDim3AffineCosetsForM1 13#5 13 = 0 := rfl
+private theorem chi5_no_dim3_m1_14 : countDim3AffineCosetsForM1 14#5 14 = 0 := rfl
+private theorem chi5_no_dim3_m1_15 : countDim3AffineCosetsForM1 15#5 15 = 0 := rfl
+private theorem chi5_no_dim3_m1_16 : countDim3AffineCosetsForM1 16#5 16 = 0 := rfl
+private theorem chi5_no_dim3_m1_17 : countDim3AffineCosetsForM1 17#5 17 = 0 := rfl
+private theorem chi5_no_dim3_m1_18 : countDim3AffineCosetsForM1 18#5 18 = 0 := rfl
+private theorem chi5_no_dim3_m1_19 : countDim3AffineCosetsForM1 19#5 19 = 0 := rfl
+private theorem chi5_no_dim3_m1_20 : countDim3AffineCosetsForM1 20#5 20 = 0 := rfl
+private theorem chi5_no_dim3_m1_21 : countDim3AffineCosetsForM1 21#5 21 = 0 := rfl
+private theorem chi5_no_dim3_m1_22 : countDim3AffineCosetsForM1 22#5 22 = 0 := rfl
+private theorem chi5_no_dim3_m1_23 : countDim3AffineCosetsForM1 23#5 23 = 0 := rfl
+private theorem chi5_no_dim3_m1_24 : countDim3AffineCosetsForM1 24#5 24 = 0 := rfl
+private theorem chi5_no_dim3_m1_25 : countDim3AffineCosetsForM1 25#5 25 = 0 := rfl
+private theorem chi5_no_dim3_m1_26 : countDim3AffineCosetsForM1 26#5 26 = 0 := rfl
+private theorem chi5_no_dim3_m1_27 : countDim3AffineCosetsForM1 27#5 27 = 0 := rfl
+private theorem chi5_no_dim3_m1_28 : countDim3AffineCosetsForM1 28#5 28 = 0 := rfl
+private theorem chi5_no_dim3_m1_29 : countDim3AffineCosetsForM1 29#5 29 = 0 := rfl
+private theorem chi5_no_dim3_m1_30 : countDim3AffineCosetsForM1 30#5 30 = 0 := rfl
+private theorem chi5_no_dim3_m1_31 : countDim3AffineCosetsForM1 31#5 31 = 0 := rfl
+
 private theorem chi5_no_dim3_m1_chunk :
     ∀ lo : Fin 32,
       (if BitVec.ofFin lo == 0#5 then 0 else countDim3AffineCosetsForM1 (BitVec.ofFin lo) lo.val) = 0 := by
-  decide
+  intro ⟨lo, hlo⟩
+  match lo with
+  | 0 => rfl
+  | 1 => exact chi5_no_dim3_m1_1
+  | 2 => exact chi5_no_dim3_m1_2
+  | 3 => exact chi5_no_dim3_m1_3
+  | 4 => exact chi5_no_dim3_m1_4
+  | 5 => exact chi5_no_dim3_m1_5
+  | 6 => exact chi5_no_dim3_m1_6
+  | 7 => exact chi5_no_dim3_m1_7
+  | 8 => exact chi5_no_dim3_m1_8
+  | 9 => exact chi5_no_dim3_m1_9
+  | 10 => exact chi5_no_dim3_m1_10
+  | 11 => exact chi5_no_dim3_m1_11
+  | 12 => exact chi5_no_dim3_m1_12
+  | 13 => exact chi5_no_dim3_m1_13
+  | 14 => exact chi5_no_dim3_m1_14
+  | 15 => exact chi5_no_dim3_m1_15
+  | 16 => exact chi5_no_dim3_m1_16
+  | 17 => exact chi5_no_dim3_m1_17
+  | 18 => exact chi5_no_dim3_m1_18
+  | 19 => exact chi5_no_dim3_m1_19
+  | 20 => exact chi5_no_dim3_m1_20
+  | 21 => exact chi5_no_dim3_m1_21
+  | 22 => exact chi5_no_dim3_m1_22
+  | 23 => exact chi5_no_dim3_m1_23
+  | 24 => exact chi5_no_dim3_m1_24
+  | 25 => exact chi5_no_dim3_m1_25
+  | 26 => exact chi5_no_dim3_m1_26
+  | 27 => exact chi5_no_dim3_m1_27
+  | 28 => exact chi5_no_dim3_m1_28
+  | 29 => exact chi5_no_dim3_m1_29
+  | 30 => exact chi5_no_dim3_m1_30
+  | 31 => exact chi5_no_dim3_m1_31
+  | n + 32 => omega
 
 theorem chi5_no_dim3_affine_coset : countDim3AffineCosets = 0 := by
   apply sumRangeBal_eq_zero
