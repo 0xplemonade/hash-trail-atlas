@@ -559,6 +559,30 @@ theorem hw2_k15_j3_R1D4_to_R2C2_mod_chain
   rw [hc2_eq] at hneg
   exact ⟨hc1_d, hneg⟩
 
+private theorem dm11_getLsbD_eq (i : Nat) (hi : i < 32) :
+    (0x80080000#32 : W).getLsbD i = (decide (i = 19) || decide (i = 31)) := by
+  match i with
+  | 0 => rfl | 1 => rfl | 2 => rfl | 3 => rfl
+  | 4 => rfl | 5 => rfl | 6 => rfl | 7 => rfl
+  | 8 => rfl | 9 => rfl | 10 => rfl | 11 => rfl
+  | 12 => rfl | 13 => rfl | 14 => rfl | 15 => rfl
+  | 16 => rfl | 17 => rfl | 18 => rfl | 19 => rfl
+  | 20 => rfl | 21 => rfl | 22 => rfl | 23 => rfl
+  | 24 => rfl | 25 => rfl | 26 => rfl | 27 => rfl
+  | 28 => rfl | 29 => rfl | 30 => rfl | 31 => rfl
+  | n + 32 => omega
+
+private theorem carry_dm11_low (x : W) :
+    ∀ i : Nat, i ≤ 19 → BitVec.carry i x (0x80080000#32 : W) false = false
+  | 0, _ => BitVec.carry_zero
+  | i + 1, hi => by
+    have ih := carry_dm11_low x i (by omega)
+    have hb : (0x80080000#32 : W).getLsbD i = false := by
+      rw [dm11_getLsbD_eq i (by omega)]
+      simp [show i ≠ 19 by omega, show i ≠ 31 by omega]
+    rw [BitVec.carry_succ, ih, hb]
+    cases x.getLsbD i <;> rfl
+
 /-- Theorem 12: Exact `R1_Diag G4` 20-bit necessary condition from `d1' - d1 = 0x80080000`!
     Because `d1 = ror32 (s15 ^^^ a1) 16` where `a1 = s0 + s5 + m[1]`:
       - All 16 HIGH bits `[16..31]` of `(s15 ^^^ a1)` MUST match `(s15' ^^^ a1')`,
@@ -581,23 +605,6 @@ theorem blake3R1D4_d1_diff_0x80080000_forces_20bits
       ror32 u' 16 = (ror32 u' 16 - ror32 u 16) + ror32 u 16 := (sub_add_cancel32 _ _).symm
       _ = 0x80080000#32 + ror32 u 16 := by rw [h]
       _ = ror32 u 16 + 0x80080000#32 := BitVec.add_comm _ _
-  have hmod : (ror32 u' 16).toNat = ((ror32 u 16).toNat + 0x80080000) % 2^32 := by
-    have := congrArg BitVec.toNat heq
-    simpa [BitVec.toNat_add] using this
-  have h524 : (0x80080000 : Nat) = 2^19 * 4097 := by decide
-  have hp32 : (2^32 : Nat) = 2^19 * 2^13 := by decide
-  have hlo : (ror32 u' 16).toNat % 2^19 = (ror32 u 16).toNat % 2^19 := by
-    rw [hmod, hp32, Nat.mod_mul_right_mod, h524, Nat.add_mul_mod_self_left]
-  have hq19 : (ror32 u' 16).toNat / 2^19 % 2 = ((ror32 u 16).toNat / 2^19 + 1) % 2 := by
-    rw [hmod, hp32, Nat.mod_mul_right_div_self, h524,
-        Nat.add_mul_div_left _ _ (by decide : 0 < 2^19)]
-    have hd2 : (2 : Nat) ∣ 2^13 := by decide
-    rw [Nat.mod_mod_of_dvd _ hd2]
-    change ((ror32 u 16).toNat / 2^19 + (2 * 2048 + 1)) % 2 = _
-    rw [Nat.add_comm (2 * 2048) 1, ← Nat.add_assoc, Nat.add_mul_mod_self_left]
-  have hb19 : ((ror32 u' 16).toNat / 2^19) % 2 ≠ ((ror32 u 16).toNat / 2^19) % 2 := by
-    rw [hq19]
-    rcases Nat.mod_two_eq_zero_or_one ((ror32 u 16).toNat / 2^19) with h0 | h1 <;> omega
   have hbit_ror : ∀ (w : W) (j : Nat), j < 19 → (ror32 w 16).getLsbD j = w.getLsbD ((j + 16) % 32) := by
     intro w j hj
     rw [ror32, BitVec.getLsbD_rotateRight]
@@ -613,12 +620,9 @@ theorem blake3R1D4_d1_diff_0x80080000_forces_20bits
     simp
   have hget_eq : ∀ j : Nat, j < 19 → (ror32 u' 16).getLsbD j = (ror32 u 16).getLsbD j := by
     intro j hj
-    rw [BitVec.getLsbD, BitVec.getLsbD]
-    rw [show (ror32 u' 16).toNat.testBit j = ((ror32 u' 16).toNat % 2^19).testBit j by
-          rw [Nat.testBit_mod_two_pow]; simp [hj],
-        show (ror32 u 16).toNat.testBit j = ((ror32 u 16).toNat % 2^19).testBit j by
-          rw [Nat.testBit_mod_two_pow]; simp [hj],
-        hlo]
+    rw [heq, BitVec.getLsbD_add (by omega), carry_dm11_low _ j (by omega),
+        dm11_getLsbD_eq j (by omega)]
+    simp [show j ≠ 19 by omega, show j ≠ 31 by omega]
   refine ⟨?_, ?_, ?_⟩
   · intro i hi
     have hb := hget_eq i (by omega)
@@ -629,14 +633,10 @@ theorem blake3R1D4_d1_diff_0x80080000_forces_20bits
     rw [hbit_ror u' (i + 16) (by omega), hbit_ror u (i + 16) (by omega)] at hb
     rwa [show (i + 16 + 16) % 32 = i by omega] at hb
   · have h19 : (ror32 u' 16).getLsbD 19 ≠ (ror32 u 16).getLsbD 19 := by
-      have ht : ∀ (w : W), w.getLsbD 19 = decide (((w.toNat / 2^19) % 2) = 1) := by
-        intro w
-        rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
-      rw [ht, ht]
-      intro he
-      have hd1 : (((ror32 u' 16).toNat / 2^19) % 2 = 1) ↔ (((ror32 u 16).toNat / 2^19) % 2 = 1) :=
-        decide_eq_decide.mp he
-      omega
+      rw [heq, BitVec.getLsbD_add (by omega), carry_dm11_low _ 19 (by omega),
+          dm11_getLsbD_eq 19 (by omega)]
+      simp only [decide_true, Bool.true_or, Bool.xor_false]
+      cases (ror32 u 16).getLsbD 19 <;> decide
     rwa [hbit19_ror, hbit19_ror] at h19
 
 /-! ### Part 4: Newly Discovered 48/48 Witness Laws & Multi-Block `CV_1` Budget -/
@@ -690,83 +690,41 @@ theorem blake3R1D4_d1_carry_run_25_19 (d1 d1' : W)
       d1' = (d1' - d1) + d1 := (sub_add_cancel32 _ _).symm
       _ = 0x80080000#32 + d1 := by rw [hdiff]
       _ = d1 + 0x80080000#32 := BitVec.add_comm _ _
-  have hmod : d1'.toNat = (d1.toNat + 0x80080000) % 2 ^ 32 := by
-    have := congrArg BitVec.toNat heq
-    simpa [BitVec.toNat_add] using this
-  have hb : ∀ (w : W) (i : Nat), w.getLsbD i = decide (((w.toNat / 2 ^ i) % 2) = 1) := by
-    intro w i
-    rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
-  have hd_bit : ∀ i : Nat, 19 ≤ i → i ≤ 25 → (d1.toNat / 2 ^ i) % 2 = 1 := by
-    intro i hlo hhi
-    have := hones i hlo hhi
-    rw [hb] at this
-    exact decide_eq_true_eq.mp this
-  have h524 : (0x80080000 : Nat) = 2 ^ 19 * 4097 := by decide
-  have hp32 : (2 ^ 32 : Nat) = 2 ^ 19 * 2 ^ 13 := by decide
-  have hq' : d1'.toNat / 2 ^ 19 = (d1.toNat / 2 ^ 19 + 4097) % 2 ^ 13 := by
-    rw [hmod, hp32, Nat.mod_mul_right_div_self, h524,
-        Nat.add_mul_div_left _ _ (by decide : 0 < 2 ^ 19)]
-  have hq_bits : ∀ k : Nat, k < 7 → (d1.toNat / 2 ^ 19).testBit k = true := by
-    intro k hk
-    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.div_div_eq_div_mul, ← Nat.pow_add]
-    have hbit := hd_bit (19 + k) (by omega) (by omega)
-    exact decide_eq_true hbit
-  have hq_mod128 : (d1.toNat / 2 ^ 19) % 128 = 127 := by
-    apply Nat.eq_of_testBit_eq
-    intro k
-    change ((d1.toNat / 2 ^ 19) % 2 ^ 7).testBit k = (127 : Nat).testBit k
-    rw [Nat.testBit_mod_two_pow]
-    by_cases hk : k < 7
-    · simp only [decide_eq_true hk, Bool.true_and, hq_bits k hk]
-      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-    · simp only [decide_eq_false hk, Bool.false_and]
-      have hge : 7 ≤ k := Nat.le_of_not_lt hk
-      have hlt : 127 < 2 ^ k := by
-        have h1 : 127 < 2 ^ 7 := by decide
-        have h2 : 2 ^ 7 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hge
-        omega
-      exact (Nat.testBit_lt_two_pow hlt).symm
-  have hq_decomp : d1.toNat / 2 ^ 19 = 128 * (d1.toNat / 2 ^ 19 / 128) + 127 := by
-    have := Nat.div_add_mod (d1.toNat / 2 ^ 19) 128
-    omega
-  have hq'_decomp : d1'.toNat / 2 ^ 19 = 128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64) := by
-    rw [hq']
-    have hsum : d1.toNat / 2 ^ 19 + 4097 = 128 * (d1.toNat / 2 ^ 19 / 128 + 33) := by
-      have := hq_decomp; omega
-    rw [hsum, show (2 ^ 13 : Nat) = 128 * 64 by decide, Nat.mul_mod_mul_left]
-  have hdiv_shift : ∀ (x k : Nat), x / 2 ^ (19 + k) = (x / 2 ^ 19) / 2 ^ k := by
-    intro x k; rw [Nat.div_div_eq_div_mul, ← Nat.pow_add]
+  have hc19 : BitVec.carry 19 d1 (0x80080000#32 : W) false = false :=
+    carry_dm11_low d1 19 (by omega)
+  have hb19 : (0x80080000#32 : W).getLsbD 19 = true := by rw [dm11_getLsbD_eq 19 (by omega)]; rfl
+  have hcb : ∀ i : Nat, 20 ≤ i → i ≤ 26 → (0x80080000#32 : W).getLsbD i = false := fun i hlo hhi => by
+    rw [dm11_getLsbD_eq i (by omega)]
+    simp [show i ≠ 19 by omega, show i ≠ 31 by omega]
+  have hc20 : BitVec.carry 20 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 19 (by omega) (by omega), hb19, hc19]; rfl
+  have hc21 : BitVec.carry 21 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 20 (by omega) (by omega), hcb 20 (by omega) (by omega), hc20]; rfl
+  have hc22 : BitVec.carry 22 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 21 (by omega) (by omega), hcb 21 (by omega) (by omega), hc21]; rfl
+  have hc23 : BitVec.carry 23 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 22 (by omega) (by omega), hcb 22 (by omega) (by omega), hc22]; rfl
+  have hc24 : BitVec.carry 24 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 23 (by omega) (by omega), hcb 23 (by omega) (by omega), hc23]; rfl
+  have hc25 : BitVec.carry 25 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 24 (by omega) (by omega), hcb 24 (by omega) (by omega), hc24]; rfl
+  have hc26 : BitVec.carry 26 d1 (0x80080000#32 : W) false = true := by
+    rw [BitVec.carry_succ, hones 25 (by omega) (by omega), hcb 25 (by omega) (by omega), hc25]; rfl
   have hzero : ∀ i : Nat, 19 ≤ i → i ≤ 25 → d1'.getLsbD i = false := by
     intro i hlo hhi
-    rw [hb]
-    have hpos : i = 19 + (i - 19) := by omega
-    rw [hpos, hdiv_shift, hq'_decomp]
-    have hlow0 : (128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64)).testBit (i - 19) = false := by
-      have hmod0 : (128 * ((d1.toNat / 2 ^ 19 / 128 + 33) % 64)) % 2 ^ 7 = 0 :=
-        Nat.mod_eq_zero_of_dvd (Nat.dvd_mul_right 128 _)
-      have ht := congrArg (fun n => n.testBit (i - 19)) hmod0
-      rw [Nat.testBit_mod_two_pow, Nat.zero_testBit,
-          decide_eq_true (by omega : i - 19 < 7), Bool.true_and] at ht
-      exact ht
-    rw [Nat.testBit_eq_decide_div_mod_eq] at hlow0
-    exact hlow0
+    rw [heq, BitVec.getLsbD_add (by omega)]
+    have hcases : i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 := by omega
+    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · rw [hones 19 (by omega) (by omega), hb19, hc19]; rfl
+    · rw [hones 20 (by omega) (by omega), hcb 20 (by omega) (by omega), hc20]; rfl
+    · rw [hones 21 (by omega) (by omega), hcb 21 (by omega) (by omega), hc21]; rfl
+    · rw [hones 22 (by omega) (by omega), hcb 22 (by omega) (by omega), hc22]; rfl
+    · rw [hones 23 (by omega) (by omega), hcb 23 (by omega) (by omega), hc23]; rfl
+    · rw [hones 24 (by omega) (by omega), hcb 24 (by omega) (by omega), hc24]; rfl
+    · rw [hones 25 (by omega) (by omega), hcb 25 (by omega) (by omega), hc25]; rfl
   refine ⟨hzero, ?_, ?_⟩
-  · rw [hb, hb]
-    have h26_eq : ∀ x : Nat, x / 2 ^ 26 % 2 = ((x / 2 ^ 19) / 128) % 2 := by
-      intro x; rw [show (26 : Nat) = 19 + 7 by rfl, hdiv_shift]
-    rw [h26_eq d1'.toNat, h26_eq d1.toNat, hq'_decomp,
-        Nat.mul_div_cancel_left _ (by decide : 0 < 128)]
-    have hmod64 : ((d1.toNat / 2 ^ 19 / 128 + 33) % 64) % 2 =
-                  (d1.toNat / 2 ^ 19 / 128 + 1) % 2 := by
-      rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 64)]
-      change (d1.toNat / 2 ^ 19 / 128 + (2 * 16 + 1)) % 2 = _
-      rw [Nat.add_comm (2 * 16) 1, ← Nat.add_assoc, Nat.add_mul_mod_self_left]
-    rw [hmod64]
-    intro hc
-    have hiff : ((d1.toNat / 2 ^ 19 / 128 + 1) % 2 = 1) ↔ (d1.toNat / 2 ^ 19 / 128 % 2 = 1) :=
-      decide_eq_decide.mp hc
-    rcases Nat.mod_two_eq_zero_or_one (d1.toNat / 2 ^ 19 / 128) with h0 | h1 <;> omega
+  · rw [heq, BitVec.getLsbD_add (by omega), hcb 26 (by omega) (by omega), hc26]
+    cases d1.getLsbD 26 <;> decide
   · intro i hlo hhi
     rw [BitVec.getLsbD_xor, hzero i hlo hhi, hones i hlo hhi]
     rfl
