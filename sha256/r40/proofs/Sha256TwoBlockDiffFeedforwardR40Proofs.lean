@@ -790,71 +790,110 @@ private theorem msb_getLsbD_low (i : Nat) (hi : i < 31) :
 
 private theorem msb_getLsbD_31 : (0x80000000#32 : W32).getLsbD 31 = true := rfl
 
-private theorem nat_testBit_add_pow_lt (a n i : Nat) (hlt : i < n) :
-    (a + 2 ^ n).testBit i = a.testBit i := by
-  have hpow : 2 ^ n = 2 ^ (i + 1) * 2 ^ (n - (i + 1)) := by
-    rw [← Nat.pow_add]; congr 1; omega
-  have h2p : 2 ^ (i + 1) = 2 ^ i * 2 := Nat.pow_succ 2 i
-  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-  have hmod : (a + 2 ^ n) % 2 ^ (i + 1) = a % 2 ^ (i + 1) := by
-    rw [hpow, Nat.add_mul_mod_self_left]
-  have hL : ∀ x, x / 2 ^ i % 2 = (x % 2 ^ (i + 1)) / 2 ^ i := fun x => by
-    rw [h2p, Nat.mod_mul_right_div_self]
-  rw [hL (a + 2 ^ n), hL a, hmod]
+private theorem nat_testBit_div2 (x i : Nat) : (x / 2).testBit i = x.testBit (i + 1) := by
+  have h := Nat.testBit_div_two_pow (n := 1) x i
+  rw [Nat.pow_one] at h
+  exact h
 
-private theorem nat_add_pow_mod_succ {n : Nat} (a : Nat) (ha : a < 2 ^ (n + 1)) :
-    ∀ i, i < n + 1 → ((a + 2 ^ n) % 2 ^ (n + 1)).testBit i = (a ^^^ 2 ^ n).testBit i := by
-  intro i hi
-  rw [Nat.testBit_xor, Nat.testBit_two_pow]
-  have hm_pos : 0 < 2 ^ n := Nat.two_pow_pos n
-  have hsucc : 2 ^ (n + 1) = 2 ^ n + 2 ^ n := by rw [Nat.pow_succ, Nat.mul_two]
-  cases Nat.lt_or_ge a (2 ^ n) with
-  | inl hlt =>
-    have hmod : (a + 2 ^ n) % 2 ^ (n + 1) = a + 2 ^ n :=
-      Nat.mod_eq_of_lt (by rw [hsucc]; exact Nat.add_lt_add_right hlt (2 ^ n))
-    rw [hmod]
-    by_cases heq : i = n
-    · subst heq
-      have h1 : (a + 2 ^ i) / 2 ^ i = 1 :=
-        Nat.div_eq_of_lt_le (by rw [Nat.one_mul]; exact Nat.le_add_left _ _) (by rw [Nat.two_mul]; exact Nat.add_lt_add_right hlt _)
-      have h0 : a / 2 ^ i = 0 := Nat.div_eq_of_lt hlt
-      simp [Nat.testBit_eq_decide_div_mod_eq, h1, h0]
-    · have hlti : i < n := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) heq
-      have hne : n ≠ i := Ne.symm heq
-      simp only [hne, decide_false, Bool.xor_false]
-      exact nat_testBit_add_pow_lt a n i hlti
-  | inr hge =>
-    have hsub_lt : a - 2 ^ n < 2 ^ n := by
-      have : a < 2 ^ n + 2 ^ n := hsucc ▸ ha
-      exact Nat.sub_lt_left_of_lt_add hge this
-    have hmod : (a + 2 ^ n) % 2 ^ (n + 1) = a - 2 ^ n := by
-      have heq : a + 2 ^ n = (a - 2 ^ n) + 2 ^ (n + 1) := by
-        rw [hsucc, Nat.add_left_comm, Nat.sub_add_cancel hge, Nat.add_comm]
-      rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (Nat.lt_trans hsub_lt (by rw [hsucc]; exact Nat.lt_add_of_pos_right hm_pos))]
-    rw [hmod]
-    by_cases heq : i = n
-    · subst heq
-      have h1 : a / 2 ^ i = 1 :=
-        Nat.div_eq_of_lt_le (by simpa using hge) (by rw [Nat.two_mul, ← hsucc]; exact ha)
-      have h0 : (a - 2 ^ i) / 2 ^ i = 0 := Nat.div_eq_of_lt hsub_lt
-      simp [Nat.testBit_eq_decide_div_mod_eq, h1, h0]
-    · have hlti : i < n := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) heq
-      have hne : n ≠ i := Ne.symm heq
-      simp only [hne, decide_false, Bool.xor_false]
-      have hback := nat_testBit_add_pow_lt (a - 2 ^ n) n i hlti
-      rw [Nat.sub_add_cancel hge] at hback
-      exact hback.symm
+private theorem nat_mod2_xor (a b : Nat) : (a ^^^ b) % 2 = (a % 2) ^^^ (b % 2) := by
+  have h0 := Nat.testBit_xor a b 0
+  rw [Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero] at h0
+  rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
+  rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;>
+  rcases Nat.mod_two_eq_zero_or_one (a ^^^ b) with hx | hx <;>
+  rw [ha, hb, hx] at h0 ⊢ <;> first | rfl | exact absurd h0 (by decide)
 
-/-- Helper: adding `0x80000000#32` equals XORing bit 31 (proved symbolically via `n = 31`). -/
+private theorem nat_mod2_and (a b : Nat) : (a &&& b) % 2 = (a % 2) &&& (b % 2) := by
+  have h0 := Nat.testBit_and a b 0
+  rw [Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero] at h0
+  rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
+  rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;>
+  rcases Nat.mod_two_eq_zero_or_one (a &&& b) with hx | hx <;>
+  rw [ha, hb, hx] at h0 ⊢ <;> first | rfl | exact absurd h0 (by decide)
+
+private theorem nat_add_eq_xor_add_2and : ∀ (n a b : Nat), a < 2 ^ n → b < 2 ^ n →
+    a + b = (a ^^^ b) + 2 * (a &&& b)
+  | 0, a, b, ha, hb => by
+    rw [Nat.pow_zero] at ha hb
+    rw [Nat.lt_one_iff.mp ha, Nat.lt_one_iff.mp hb]
+    rfl
+  | n + 1, a, b, ha, hb => by
+    have hpow : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ, Nat.mul_comm]
+    have ha' : a / 2 < 2 ^ n := Nat.div_lt_of_lt_mul (hpow ▸ ha)
+    have hb' : b / 2 < 2 ^ n := Nat.div_lt_of_lt_mul (hpow ▸ hb)
+    have ih := nat_add_eq_xor_add_2and n (a / 2) (b / 2) ha' hb'
+    have hxd : (a ^^^ b) / 2 = (a / 2) ^^^ (b / 2) := by
+      apply Nat.eq_of_testBit_eq; intro i
+      rw [nat_testBit_div2, Nat.testBit_xor, Nat.testBit_xor, nat_testBit_div2, nat_testBit_div2]
+    have had : (a &&& b) / 2 = (a / 2) &&& (b / 2) := by
+      apply Nat.eq_of_testBit_eq; intro i
+      rw [nat_testBit_div2, Nat.testBit_and, Nat.testBit_and, nat_testBit_div2, nat_testBit_div2]
+    have hbit : a % 2 + b % 2 = ((a % 2) ^^^ (b % 2)) + 2 * ((a % 2) &&& (b % 2)) := by
+      rcases Nat.mod_two_eq_zero_or_one a with ha0 | ha0 <;>
+      rcases Nat.mod_two_eq_zero_or_one b with hb0 | hb0 <;>
+      rw [ha0, hb0] <;> rfl
+    calc a + b
+        = (2 * (a / 2) + a % 2) + (2 * (b / 2) + b % 2) := by
+            rw [Nat.div_add_mod a 2, Nat.div_add_mod b 2]
+      _ = 2 * (a / 2 + b / 2) + (a % 2 + b % 2) := by
+            rw [Nat.mul_add, Nat.add_assoc (2 * (a / 2)), Nat.add_left_comm (a % 2), Nat.add_assoc]
+      _ = 2 * (((a / 2) ^^^ (b / 2)) + 2 * ((a / 2) &&& (b / 2))) +
+            (((a % 2) ^^^ (b % 2)) + 2 * ((a % 2) &&& (b % 2))) := by
+            rw [ih, hbit]
+      _ = (2 * ((a ^^^ b) / 2) + (a ^^^ b) % 2) +
+            2 * (2 * ((a &&& b) / 2) + (a &&& b) % 2) := by
+            rw [← hxd, ← had, ← nat_mod2_xor, ← nat_mod2_and, Nat.mul_add, Nat.mul_add]
+            rw [Nat.add_assoc (2 * ((a ^^^ b) / 2)),
+                Nat.add_left_comm (2 * (2 * ((a &&& b) / 2))),
+                ← Nat.add_assoc (2 * ((a ^^^ b) / 2))]
+      _ = (a ^^^ b) + 2 * (a &&& b) := by
+            rw [Nat.div_add_mod (a ^^^ b) 2, Nat.div_add_mod (a &&& b) 2]
+
+private theorem add_msb_eq_xor_msb_gen (w : Nat) (a : BitVec (w + 1)) :
+    a + BitVec.ofNat (w + 1) (2 ^ w) = a ^^^ BitVec.ofNat (w + 1) (2 ^ w) := by
+  have hm_lt : (2 ^ w : Nat) < 2 ^ (w + 1) :=
+    Nat.pow_lt_pow_right (by decide : 1 < 2) (Nat.lt_succ_self w)
+  have hm_toNat : (BitVec.ofNat (w + 1) (2 ^ w)).toNat = 2 ^ w := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hm_lt]
+  have hand_cases : a.toNat &&& 2 ^ w = 0 ∨ a.toNat &&& 2 ^ w = 2 ^ w := by
+    cases hb : a.toNat.testBit w with
+    | false =>
+      left; apply Nat.eq_of_testBit_eq; intro i
+      rw [Nat.testBit_and, Nat.zero_testBit, Nat.testBit_two_pow]
+      cases Nat.decEq w i with
+      | isTrue h => subst h; rw [hb]; rfl
+      | isFalse h => rw [decide_eq_false h, Bool.and_false]
+    | true =>
+      right; apply Nat.eq_of_testBit_eq; intro i
+      rw [Nat.testBit_and, Nat.testBit_two_pow]
+      cases Nat.decEq w i with
+      | isTrue h => subst h; rw [hb, decide_eq_true rfl, Bool.true_and]
+      | isFalse h => rw [decide_eq_false h, Bool.and_false]
+  have hcarry0 : (2 * (a.toNat &&& 2 ^ w)) % 2 ^ (w + 1) = 0 := by
+    rcases hand_cases with h0 | h1
+    · rw [h0, Nat.mul_zero, Nat.zero_mod]
+    · rw [h1, Nat.mul_comm, ← Nat.pow_succ, Nat.mod_self]
+  have hsum := nat_add_eq_xor_add_2and (w + 1) a.toNat (2 ^ w) a.isLt hm_lt
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_add, BitVec.toNat_xor, hm_toNat, hsum, Nat.add_mod, hcarry0,
+      Nat.add_zero, Nat.mod_mod, ← hm_toNat, ← BitVec.toNat_xor,
+      Nat.mod_eq_of_lt (a ^^^ BitVec.ofNat (w + 1) (2 ^ w)).isLt]
+
+/-- Helper: adding `0x80000000#32` equals XORing bit 31 (via carry-free `add_msb_eq_xor_msb_gen`). -/
 private theorem add_msb_eq_xor_msb (a : W32) :
     a + 0x80000000#32 = a ^^^ 0x80000000#32 := by
-  have hm_eq : (0x80000000#32 : W32).toNat = 2 ^ 31 := rfl
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  change ((a.toNat + (0x80000000#32 : W32).toNat) % 2 ^ 32).testBit i =
-         (a.toNat ^^^ (0x80000000#32 : W32).toNat).testBit i
-  rw [hm_eq]
-  exact nat_add_pow_mod_succ (n := 31) a.toNat a.isLt i hi
+  have hpow31 : (0x80000000 : Nat) = 2 ^ 31 := by
+    have h1 : (2 ^ 1 : Nat) = 2 := by rw [Nat.pow_one]
+    have h2 : (2 ^ 2 : Nat) = 4 := by rw [Nat.pow_succ, h1]
+    have h4 : (2 ^ 4 : Nat) = 16 := by rw [show 4 = 2 + 2 from rfl, Nat.pow_add, h2]
+    have h8 : (2 ^ 8 : Nat) = 256 := by rw [show 8 = 4 + 4 from rfl, Nat.pow_add, h4]
+    have h16 : (2 ^ 16 : Nat) = 65536 := by rw [show 16 = 8 + 8 from rfl, Nat.pow_add, h8]
+    have h24 : (2 ^ 24 : Nat) = 16777216 := by rw [show 24 = 16 + 8 from rfl, Nat.pow_add, h16, h8]
+    rw [show 31 = 24 + 4 + 2 + 1 from rfl, Nat.pow_add, Nat.pow_add, Nat.pow_add, h24, h4, h2, h1]
+  have hbv : (0x80000000#32 : W32) = BitVec.ofNat 32 (2 ^ 31) := by
+    rw [← hpow31]
+  rw [hbv]
+  exact add_msb_eq_xor_msb_gen 31 a
 
 /-- **Theorem 9a (Universal `T2` Bit-9 Flip Law for `dA = 0x80000000`):**
     For ALL `a b c : W32`, adding `0x80000000` to `a` leaves bits `0..8` of BOTH `Sigma0 a`
