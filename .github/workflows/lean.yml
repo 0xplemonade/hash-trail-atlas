@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_corpus:
+        description: "Run Lean on all corpus modules (ignore git diff)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +22,61 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select Lean verification scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FULL_CORPUS: ${{ inputs.full_corpus }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          LIST="$RUNNER_TEMP/changed_lean.txt"
+          : > "$LIST"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FULL_CORPUS" = "true" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (workflow_dispatch full_corpus=true)"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            BASE="$PUSH_BEFORE"
+          else
+            BASE=""
+          fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              BASE="$(git rev-parse HEAD~1)"
+            else
+              echo "mode=full" >> "$GITHUB_OUTPUT"
+              echo "Scope: full corpus (no base commit available)"
+              exit 0
+            fi
+          fi
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (base commit $BASE not in history)"
+            exit 0
+          fi
+          if git diff --name-only "$BASE" "$GITHUB_SHA" | grep -qx 'lean-toolchain'; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (lean-toolchain changed)"
+            exit 0
+          fi
+          git diff --name-only --diff-filter=ACMR "$BASE" "$GITHUB_SHA" -- '*.lean' > "$LIST"
+          COUNT="$(wc -l < "$LIST" | tr -d ' ')"
+          if [ "$COUNT" -gt 0 ]; then
+            echo "mode=only" >> "$GITHUB_OUTPUT"
+            echo "Scope: $COUNT changed .lean module(s)"
+            cat "$LIST"
+          else
+            echo "mode=inventory" >> "$GITHUB_OUTPUT"
+            echo "Scope: inventory-only (no .lean or lean-toolchain changes)"
+          fi
       - name: Install zksecurity/leap matching lean-toolchain
+        if: steps.scope.outputs.mode != 'inventory'
         run: |
           curl -fsSL https://raw.githubusercontent.com/zksecurity/leap/main/install.sh | sh
           echo "$HOME/.leap/bin" >> "$GITHUB_PATH"
@@ -24,8 +85,20 @@ jobs:
           "$HOME/.leap/front/bin/lean" --version
       - name: Test proof verification
         run: python3 -m unittest -v test_verify_lean
+      - name: Check full corpus inventory (no .lean changes)
+        if: steps.scope.outputs.mode == 'inventory'
+        run: python3 verify_lean.py --inventory-only
       - name: Check proofs and axiom reports with leap
-        run: LEAN_BIN="$HOME/.leap/front/bin/lean" python3 verify_lean.py --plain
+        if: steps.scope.outputs.mode != 'inventory'
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          if [ "$MODE" = "full" ]; then
+            LEAN_BIN="$HOME/.leap/front/bin/lean" python3 verify_lean.py --plain
+          else
+            mapfile -t FILES < "$RUNNER_TEMP/changed_lean.txt"
+            LEAN_BIN="$HOME/.leap/front/bin/lean" python3 verify_lean.py --plain --only "${FILES[@]}"
+          fi
 
   verify-lean:
     name: Canonical check (stock Lean 4)
@@ -33,7 +106,61 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select Lean verification scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FULL_CORPUS: ${{ inputs.full_corpus }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          LIST="$RUNNER_TEMP/changed_lean.txt"
+          : > "$LIST"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FULL_CORPUS" = "true" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (workflow_dispatch full_corpus=true)"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            BASE="$PUSH_BEFORE"
+          else
+            BASE=""
+          fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              BASE="$(git rev-parse HEAD~1)"
+            else
+              echo "mode=full" >> "$GITHUB_OUTPUT"
+              echo "Scope: full corpus (no base commit available)"
+              exit 0
+            fi
+          fi
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (base commit $BASE not in history)"
+            exit 0
+          fi
+          if git diff --name-only "$BASE" "$GITHUB_SHA" | grep -qx 'lean-toolchain'; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Scope: full corpus (lean-toolchain changed)"
+            exit 0
+          fi
+          git diff --name-only --diff-filter=ACMR "$BASE" "$GITHUB_SHA" -- '*.lean' > "$LIST"
+          COUNT="$(wc -l < "$LIST" | tr -d ' ')"
+          if [ "$COUNT" -gt 0 ]; then
+            echo "mode=only" >> "$GITHUB_OUTPUT"
+            echo "Scope: $COUNT changed .lean module(s)"
+            cat "$LIST"
+          else
+            echo "mode=inventory" >> "$GITHUB_OUTPUT"
+            echo "Scope: inventory-only (no .lean or lean-toolchain changes)"
+          fi
       - name: Install the pinned Lean toolchain
+        if: steps.scope.outputs.mode != 'inventory'
         run: |
           sudo apt-get update
           sudo apt-get install -y elan
@@ -41,5 +168,17 @@ jobs:
           lean --version
       - name: Test proof verification
         run: python3 -m unittest -v test_verify_lean
+      - name: Check full corpus inventory (no .lean changes)
+        if: steps.scope.outputs.mode == 'inventory'
+        run: python3 verify_lean.py --inventory-only
       - name: Check proofs and axiom reports
-        run: python3 verify_lean.py
+        if: steps.scope.outputs.mode != 'inventory'
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          if [ "$MODE" = "full" ]; then
+            python3 verify_lean.py
+          else
+            mapfile -t FILES < "$RUNNER_TEMP/changed_lean.txt"
+            python3 verify_lean.py --only "${FILES[@]}"
+          fi

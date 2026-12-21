@@ -161,22 +161,37 @@ def check_plain_messages(lines, expected, stderr=""):
         raise ValueError(f"Lean did not report all requested names: {ordered[idx:]}")
 
 
-def verify_corpus(root, lean, plain=False):
+def verify_corpus(root, lean, plain=False, only=None):
+    root = Path(root).resolve()
     files = []
     for folder, count in PROOF_DIRS.items():
         group = sorted((root / folder).glob("*.lean"))
         if len(group) != count:
             raise ValueError(f"{folder}: expected {count} modules, found {len(group)}")
         files.extend(group)
+    file_set = {path.resolve() for path in files}
+    only_set = None
+    if only is not None:
+        only_set = set()
+        for entry in only:
+            candidate = Path(entry)
+            resolved = (candidate if candidate.is_absolute() else root / candidate).resolve()
+            if resolved not in file_set:
+                raise ValueError(f"--only path is not a corpus module: {entry}")
+            only_set.add(resolved)
     total = 0
+    checked = 0
     mem_mb = os.environ.get("LEAN_MEM_MB", "5120")
-    for idx, path in enumerate(files, 1):
+    to_check = [p for p in files if only_set is None or p.resolve() in only_set] if lean else []
+    check_total = len(to_check)
+    for path in files:
         try:
             expected = inventory(path.read_text(encoding="utf-8"))
-            if lean:
+            if lean and (only_set is None or path.resolve() in only_set):
+                checked += 1
                 t0 = time.monotonic()
                 rel = path.relative_to(root)
-                print(f"[{idx}/{len(files)}] {rel} ({len(expected)} thms) ... ", end="", flush=True)
+                print(f"[{checked}/{check_total}] {rel} ({len(expected)} thms) ... ", end="", flush=True)
                 cmd = [lean, str(path)] if plain else [lean, "-M", mem_mb, "-j1", "--json", str(path)]
                 run = subprocess.run(
                     cmd,
@@ -195,7 +210,12 @@ def verify_corpus(root, lean, plain=False):
             raise ValueError(f"{path.name}: {err}") from err
         total += len(expected)
     mode = "Lean plain checked" if plain else "Lean checked"
-    status = mode if lean else "source inventory only, no proofs checked"
+    if not lean:
+        status = "source inventory only, no proofs checked"
+    elif only_set is None:
+        status = mode
+    else:
+        status = f"full inventory checked; {checked}/{len(files)} modules {mode}"
     print(f"{len(files)} modules, {total} public theorems ({status})")
 
 
@@ -204,5 +224,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory-only", action="store_true", help="skip Lean and compare source names only")
     parser.add_argument("--plain", action="store_true", help="invoke lean without -j1/--json and verify plain-text axiom reports (e.g. zksecurity/leap)")
+    parser.add_argument("--only", nargs="+", metavar="PATH", help="run Lean only on these corpus .lean files while still checking full corpus inventory and counts")
     args = parser.parse_args()
-    verify_corpus(ROOT, None if args.inventory_only else os.environ.get("LEAN_BIN") or "lean", plain=args.plain)
+    verify_corpus(ROOT, None if args.inventory_only else os.environ.get("LEAN_BIN") or "lean", plain=args.plain, only=args.only)

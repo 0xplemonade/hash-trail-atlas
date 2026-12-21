@@ -4,7 +4,9 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest import mock
 
+import verify_lean
 from verify_lean import ROOT, inventory, check_messages, check_plain_messages, verify_corpus
 
 SOURCE = """namespace Example
@@ -110,3 +112,33 @@ class TestVerification(unittest.TestCase):
             check_plain_messages([p1, p2.replace("propext", "propext, sorryAx")], REPORTS)
         with self.assertRaises(ValueError):
             check_plain_messages([p1, p2], REPORTS, stderr="warning: declaration uses 'sorry'")
+
+    def test_only_filters_lean_calls_and_checks_full_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdir = root / "proofs"
+            pdir.mkdir()
+            (pdir / "A.lean").write_text(SOURCE, encoding="utf-8")
+            (pdir / "B.lean").write_text(SOURCE, encoding="utf-8")
+            called = []
+
+            def fake_run(cmd, capture_output, text, cwd):
+                called.append(Path(cmd[-1]).resolve())
+                stdout = FIRST + "\n" + SECOND + "\n"
+                return mock.Mock(returncode=0, stdout=stdout, stderr="")
+
+            with mock.patch.dict(verify_lean.PROOF_DIRS, {"proofs": 2}, clear=True):
+                with mock.patch.object(verify_lean.subprocess, "run", side_effect=fake_run):
+                    verify_corpus(root, "fake-lean", only=["proofs/B.lean"])
+                    self.assertEqual(called, [(pdir / "B.lean").resolve()])
+                    called.clear()
+                    verify_corpus(root, "fake-lean", only=[])
+                    self.assertEqual(called, [])
+                    with self.assertRaises(ValueError):
+                        verify_corpus(root, "fake-lean", only=["proofs/Missing.lean"])
+                    with self.assertRaises(ValueError):
+                        verify_corpus(root, "fake-lean", only=["outside/A.lean"])
+                    # Unrequested module with forbidden token still fails full inventory check.
+                    (pdir / "A.lean").write_text(SOURCE.replace("rfl", "by sorry"), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        verify_corpus(root, "fake-lean", only=["proofs/B.lean"])
