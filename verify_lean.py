@@ -13,8 +13,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 PROOF_DIRS = {
-    "sha256/r39_b31_k31_naf5/proofs": 54,
-    "sha256/r40/proofs": 6,
+    "sha256/r39_b31_k31_naf5/proofs": 59,
+    "sha256/r40/proofs": 7,
     "blake3/proofs": 1,
     "sha3/proofs": 1,
 }
