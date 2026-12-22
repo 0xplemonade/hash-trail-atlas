@@ -20,6 +20,8 @@ Proved results (standard axioms only, zero `sorry`/`admit`/`native_decide`/`bv_d
   `witness_champ2_and_champ5_f0ffe000` (`0xca1adea2#32`).
 -/
 
+namespace Sha256R40F4Cardinality
+
 def rotr32 (x : BitVec 32) (n : Nat) : BitVec 32 :=
   (x >>> n) ||| (x <<< (32 - n))
 
@@ -637,18 +639,21 @@ theorem witness_11002000 : ds0_msb (f4ShiftWord true true true) = 0xeeffe000#32 
 theorem witness_champ2_and_champ5_f0ffe000 : ds0_msb 0xca1adea2#32 = 0x0f002000#32 := by decide
 
 /-! ### Standard axioms audit (zero sorryAx, zero Lean.ofReduceBool) -/
-#print axioms r40_f4_all8_iff
-#print axioms r40_f4_all8_mask_iff
-#print axioms r40_f4_all8_exhaustive
-#print axioms r40_f4_dw12_pairwise_distinct
-#print axioms r40_f4_f0ffe000
-#print axioms r40_f4_f0ffe000_bits
-#print axioms r40_f4_eeffe000
-#print axioms r40_f4_fiber_equiv
-#print axioms r40_f4_shift_involutive
-#print axioms f4Decode_f4Encode
-#print axioms f4Encode_f4Decode
-#print axioms r40_f4_fiber_bij_bv29
-#print axioms r40_f4_partition_counts
-#print axioms witness_ref_f0ffe000
-#print axioms witness_champ2_and_champ5_f0ffe000
+
+end Sha256R40F4Cardinality
+
+#print axioms Sha256R40F4Cardinality.r40_f4_all8_iff
+#print axioms Sha256R40F4Cardinality.r40_f4_all8_mask_iff
+#print axioms Sha256R40F4Cardinality.r40_f4_all8_exhaustive
+#print axioms Sha256R40F4Cardinality.r40_f4_dw12_pairwise_distinct
+#print axioms Sha256R40F4Cardinality.r40_f4_f0ffe000
+#print axioms Sha256R40F4Cardinality.r40_f4_f0ffe000_bits
+#print axioms Sha256R40F4Cardinality.r40_f4_eeffe000
+#print axioms Sha256R40F4Cardinality.r40_f4_fiber_equiv
+#print axioms Sha256R40F4Cardinality.r40_f4_shift_involutive
+#print axioms Sha256R40F4Cardinality.f4Decode_f4Encode
+#print axioms Sha256R40F4Cardinality.f4Encode_f4Decode
+#print axioms Sha256R40F4Cardinality.r40_f4_fiber_bij_bv29
+#print axioms Sha256R40F4Cardinality.r40_f4_partition_counts
+#print axioms Sha256R40F4Cardinality.witness_ref_f0ffe000
+#print axioms Sha256R40F4Cardinality.witness_champ2_and_champ5_f0ffe000

@@ -21,6 +21,8 @@ identities over `BitVec 32`. It does not prove statistical independence across B
 nonces or C-to-Lean compilation refinement.
 -/
 
+namespace Sha256R40S8Bijection
+
 def rotr32 (x : BitVec 32) (n : Nat) : BitVec 32 :=
   (x >>> n) ||| (x <<< (32 - n))
 
@@ -545,17 +547,20 @@ theorem run8_fips_zero_block_check :
   s8_steering_left_inv _ _ _
 
 /-! ### Standard axioms audit (zero sorryAx, zero Lean.ofReduceBool) -/
-#print axioms sha256_round_w_invert_iff
-#print axioms sha256_round_w_left_inv
-#print axioms sha256_round_w_right_inv
-#print axioms s8_steering_right_inv
-#print axioms s8_steering_left_inv
-#print axioms s8_steering_iff
-#print axioms r40_t27_sched_cancel_iff
-#print axioms r40_t27_fiber_cancel_iff
-#print axioms r40_t18_w16_d11_cancel_iff
-#print axioms r40_t21_f6_iff
-#print axioms r40_w16_realignment
-#print axioms r40_t27_champ2_fiber0_ok
-#print axioms sha256_step_fips_round0_check
-#print axioms run8_fips_zero_block_check
+
+end Sha256R40S8Bijection
+
+#print axioms Sha256R40S8Bijection.sha256_round_w_invert_iff
+#print axioms Sha256R40S8Bijection.sha256_round_w_left_inv
+#print axioms Sha256R40S8Bijection.sha256_round_w_right_inv
+#print axioms Sha256R40S8Bijection.s8_steering_right_inv
+#print axioms Sha256R40S8Bijection.s8_steering_left_inv
+#print axioms Sha256R40S8Bijection.s8_steering_iff
+#print axioms Sha256R40S8Bijection.r40_t27_sched_cancel_iff
+#print axioms Sha256R40S8Bijection.r40_t27_fiber_cancel_iff
+#print axioms Sha256R40S8Bijection.r40_t18_w16_d11_cancel_iff
+#print axioms Sha256R40S8Bijection.r40_t21_f6_iff
+#print axioms Sha256R40S8Bijection.r40_w16_realignment
+#print axioms Sha256R40S8Bijection.r40_t27_champ2_fiber0_ok
+#print axioms Sha256R40S8Bijection.sha256_step_fips_round0_check
+#print axioms Sha256R40S8Bijection.run8_fips_zero_block_check
