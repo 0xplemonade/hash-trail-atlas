@@ -54,13 +54,17 @@ Let `b_31 = W[16]^L[16]` and `b_low = W[16]^L[0] ^ W[16]^L[4]`. Across all `128`
 
 ## Practical Solver & GPU Notes
 
-- **Recommended `shaman v0.3.0` live flags** (benchmarked on paired permuted runs):
+- **Recommended `shaman v0.3.1` live multi-core flags** (includes the CaDiCaL 2.1 `randecstable=1` + SplitMix32 `< 2e9` diversification fix):
   ```bash
   shaman <cnf> --probe=2 --probe-set=diff --model --expect=replay \
-    --set shuffle=1 --set shufflerandom=1 \
-    --set stabilizeonly=1 --set rephase=0 --set reluctantint=10000 --seed=<unique>
+    --set phase=1 --set stabilizeonly=1 --set rephase=0 --set reluctantint=10000 \
+    --set randecstable=1 --set randecinit=400 --set randecint=5000 --set randeclength=10 \
+    --seed=<splitmix32_mod_1999999999>
   ```
-  *(Avoid `rephase=1` and `stabilizeonly=0` on hard R=40 runs; mixing ~15% workers at `--set reluctantint=1024` adds useful restart diversity.)*
+  - **CRITICAL multi-core seed-clone warning (CaDiCaL 2.1):**
+    1. With `--set rephase=0 --set stabilizeonly=1`, CaDiCaL's `randecstable` defaults to `0` (disabling random decisions in stable mode) and `shuffle` only fires inside `rephase()`, so workers on the same CNF with different `--seed` values execute **identical trajectories** unless `--set randecstable=1` is passed!
+    2. Never pass sequential seeds (`1, 2, 3, ...`): CaDiCaL's `decide.cpp:87-88` (`Random random(seed); random += stats.decisions;`) shifts state by 1 per decision, causing adjacent odd-start seed pairs `(N, N+1)` to lock-step collide. Always hash worker IDs with SplitMix32 and reduce strictly below CaDiCaL's `2e9` option clamp (`1 + (splitmix32(i) % 1_999_999_999)` — do **not** use `& 0x7FFFFFFF`, which clamps `6.87%` of seeds to `2000000000`!).
+    3. Avoid `rephase=1` and `stabilizeonly=0` on hard R=40 runs; mixing ~15% workers at `--set reluctantint=1024` adds useful restart diversity.
 - **GPU PRNG warning:** Always use a full-avalanche 64-bit mixer (`splitmix64(base_seed + idx)`) with odd well-mixed 64-bit seeds (e.g. `0x9e3779b97f4a7c15`). Low-popcount trailing-zero seeds (e.g. `0x...00000`) under simple XOR thread mixing silently create `5×–14×` duplicate sampling!
 - **Verification CLI (`python3` and `python3 -O`):**
   ```bash
