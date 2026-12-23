@@ -2,6 +2,8 @@
 
 This directory publishes the exact machine-readable specification, hub/fiber tables, algebraic invariants, and zero-`assert` standalone verifier for our **40-round standard-IV SHA-256 `20/20` (`dW[18..37] == 0`) `ALL_3072` + `FREE_D8_D9_D10` + `sel27` `K=512` + 4-`d6` Grand Unification** search space (`12.223B` total `|S_12|` mass / `378.02T` `|S_12|×|S_25|` product mass at `g <= 126.3715 g` across all `512 × 3,072 × 4` realized points, `K[16] = 0xe49b69c1`).
 
+> **Ready-to-run `.cnf.gz` + `.cnf.json` downloads (with `SHA256SUMS.txt`):** [`r40-all3072-cnfs-v1` GitHub Release](https://github.com/0xplemonade/hash-trail-atlas/releases/tag/r40-all3072-cnfs-v1) (`ALL4_D6_ULTRA_OMEGA` `12.22B` `K=512`, `champ5_h566_HYPER_OMEGA` `6.11B` `K=256`, and `h615_superfiber_239M` `K=256`).
+
 ## Quick File Map
 
 | File | Purpose |

@@ -2,6 +2,8 @@
 
 This directory publishes our reproducible **`Tpl#0` (`Z0_01083801`, `78.84 g @ K=1 / 74.98 g @ K=32`)** sparse upper-differential artifacts, a critical **Step-19/20 wrap-carry fix**, **`116` freshly minted `s21 == 0, AL17[31] == AL16[31]` caps** (pricing down to **`76.444902 g`** exact `v2.1` and **`hw(xA12) = 10`**), our standalone C99 `L6`/`L6d`/`jnt_n19z` auditor, and our zero-`assert` (`python3 -O`-safe) unmodified 39-round FIPS-180-4 verifier.
 
+> **Ready-to-run `Tpl#0` full-core `.cnf.gz` (`w16_s3 == 0`, `hw(xA12) <= 10`) & `78` verified `jnt_n19z > 0, m9_0 > 0` `< 80 g` caps (`18` strictly `< 78.0 g` down to `76.4492 g`, incl. `T2_11 == 0` `GOLD` `76.4624 g`):** [`r40-all3072-cnfs-v1` GitHub Release](https://github.com/0xplemonade/hash-trail-atlas/releases/tag/r40-all3072-cnfs-v1).
+
 > **Attribution:** `Tpl#0` (`Z0_01083801`), Law `L1e` carry-absorption (`s21 == 0` with `AL17[31] == AL16[31]`), Law `L6` (`Δσ1(W16) mod 64` `s[3]` parity collapse), and Law `L6d` (4-state zero-false-kill DFA) build directly on **Lamb (`@lamb356`)**, building on the foundational 39-round `< 2^80` SHA-256 track by **Dariia Porechna (`@dariolina`)** and **Jeremy Benisek (CyberAxe, `@Jbenisek`)**.
 
 ## Quick File Map
