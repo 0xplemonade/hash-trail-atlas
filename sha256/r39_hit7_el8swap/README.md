@@ -1,8 +1,8 @@
-# SHA-256 `R=39` `Hit7_EL8SWAP` Core (`80.583462 g` `#1`), Exact Rational Tail Certificate & `M9`-Valid Sparse Core Corpus
+# SHA-256 `R=39` `Hit7_EL8SWAP` Core (`78.688262 g` `#1` / `78.791014 g` `#2`), 8 Full 39R SFS Collisions, Exact Rational Tail Certificate & `M9`-Valid Sparse Core Corpus
 
-This directory publishes the verified **`Hit7_EL8SWAP`** 39-round SHA-256 `b = 31` (`dW[24] = 0x06020000`, `dW[26] = 0x80000000`, `dW[27..38] = 0`) core behind our **`80.583462070623 g`** (`collision-gates-v3`, `<= 1 MiB`) valid `#1` submission ([`91f76fda-ebd8-47cc-8e31-7b9231d5bc18`](https://yukon.hashsmash.org/)) and **`80.984596121795 g`** valid `#2` submission (`ad076c8f-71e8-43f2-ada3-dbc5a4db7c6a`), together with:
+This directory publishes the verified **`Hit7_EL8SWAP`** 39-round SHA-256 `b = 31` (`dW[24] = 0x06020000`, `dW[26] = 0x80000000`, `dW[27..38] = 0`) core behind our **`78.688262432833 g`** (`H940`, valid `#1`, `9ddc04aa-7c1f-463b-8b15-431adbfd1760`), **`78.791013900683 g`** (`H939`, valid `#2`, `376af958-8c7b-411f-a39b-9c78d01d8edd`), and earlier `80.583462070623 g` (`91f76fda`) / `80.984596121795 g` (`ad076c8f`) `collision-gates-v3 <= 1 MiB` submissions, together with:
 
-1. **Concrete 4-class full 39-round SFS collisions** (`M_L != M_R`, identical 256-bit Davies–Meyer digests across 4 distinct `R26` `Δσ₀(W₁₁)` classes),
+1. **8 concrete full 39-round SFS collisions** (`4` base `d = 0` across 4 distinct `R26` `Δσ₀(W₁₁)` classes + `4` shifted `Arm-C` `S17*` targets `delta != 0`, all `M_L != M_R` with identical 256-bit Davies–Meyer digests),
 2. **16 pairwise-disjoint standard-IV 2-block Step-17 witnesses** (`sid = 0..15`, covering all 16 `k22` streams from FIPS-180-4 `H₀`),
 3. **Zero-Monte-Carlo exact rational `P5a_T1 = 43,908,997,970,958,825 / 2^123` (`2^-67.714633870`)** tail certificate and first-principles `fractions.Fraction` verifier,
 4. **Exhaustive `EL8_fiber` uniqueness audit** proving `0x8a4d80cb` is the lone viable `dW[27] == 0` fiber point on `Hit7`, and
@@ -27,6 +27,7 @@ python3 -O verify_hit7_el8swap.py
 |---|---|
 | [`core_hit7_el8swap_full39.json`](core_hit7_el8swap_full39.json) | Exact 39-round `Hit7_EL8SWAP` core `(cv, mL, mR)` (`xE17 = 0x01084801`, `dA16 = 0xf9fe0000`, `dE16 = 0xffffe200`, `hw(xE9) = 11`, `dW11 = 0xebfbc9a8`, `dW12 = 0xffdfd000`, `dW24 = 0x06020000`, `dW26 = 0x80000000`, `dW[27..38] = 0`). |
 | [`hit7_4class_39r_sfs_collisions.json`](hit7_4class_39r_sfs_collisions.json) | 4 concrete full 39-round SHA-256 semi-free-start collisions (`M_L != M_R`, exact 256-bit Davies–Meyer digest match) spanning 4 distinct `R26` `Δσ₀(W₁₁)` classes. |
+| [`hit7_shifted_armc_39r_sfs_collisions.json`](hit7_shifted_armc_39r_sfs_collisions.json) | 4 additional concrete full 39-round SHA-256 semi-free-start collisions across non-zero `Arm-C` `S17*` target shifts (`delta != 0`, 8 full 39R SFS collisions total). |
 | [`hit7_16stream_std_iv_witnesses.json`](hit7_16stream_std_iv_witnesses.json) | 16 concrete 2-block standard-IV Step-17 witnesses (replayed from FIPS-180-4 `H₀`) covering all 16 pairwise-disjoint `k22` streams (`8 grp_f + 4 grp_1 + 4 grp_d` = `2,304` disjoint `w11`s) from Yukon `#1` `91f76fda`. |
 | [`hit7_p5a_exact_fraction_cert.json`](hit7_p5a_exact_fraction_cert.json) | Exact zero-MC rational `P5a_T1 = 43,908,997,970,958,825 / 2^123` (`2^-67.714633870`) tail certificate (`M1a`, `E18[6]=1/E18[20]=0` `0`-FN mask, `M1b + R22..25`, 110 `dW24` subcubes across all 16 `R26` classes, `R28 = 1/8`). |
 | [`r39_m9_sparse_cores_corpus.json`](r39_m9_sparse_cores_corpus.json) | 12 independently verified `M9`-valid sparse `R=39` cores (`Steps 12..17` exact FIPS-180-4, `dW[18] == dW[19] == dW[27] == 0`), including `Hit7_orig` (`hw_xE9 = 11`), `b5_07_02` (`0x01084801`), `t0_l0_02` (`Tpl#0 0x01083801`), `hit5_neg5` (`0x010a4801`), and `T07_e15` (`hw_xE9 = 9`, `2^23` `E7` cube). |

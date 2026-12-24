@@ -455,12 +455,23 @@ def verify_sha256_r39_hit7_el8swap() -> None:
     )
 
 
+def verify_sha256_r43_op1_rot0() -> None:
+    """Verify R=43 SHA-256 SFS OP-1 Clipped FUSE rot=0 (30 43R FIPS schedules,
+    16 18R r=25..42 soliton witnesses, 20 HW(d14)<=2 hubs, and C99/CUDA build+selftest)."""
+    subprocess.run(
+        [sys.executable, "-O", str(ROOT / "sha256/r43/op1_clipped_fuse_rot0/verify_r43_op1_rot0.py")],
+        check=True,
+        timeout=120,
+    )
+
+
 def main() -> int:
     verify_sha256_global_schedule_atlas()
     lean_verified = verify_sha256_r40()
     verify_pr1_contributions()
     verify_sha256_r39_b31_naf5()
     verify_sha256_r39_hit7_el8swap()
+    verify_sha256_r43_op1_rot0()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)

@@ -820,10 +820,39 @@ def verify_m9_corpus() -> None:
     print(f"[PASS] R=39 M9-valid sparse cores corpus: {len(cores)}/{len(cores)} verified (Steps 12..17 + dW18/19/27==0)")
 
 
+def verify_shifted_armc_sfs_collisions() -> None:
+    d = json.loads((HERE / "hit7_shifted_armc_39r_sfs_collisions.json").read_text())
+    cols = d["collisions"]
+    _req(len(cols) == 4, f"expected 4 shifted Arm-C 39R SFS collisions, got {len(cols)}")
+    seen_shifts: set[int] = set()
+    for c in cols:
+        delta = u32(c["s17_shift_delta"])
+        ds = u32(c["ds0_w11"])
+        _req(delta != 0 and delta not in seen_shifts, f"invalid/duplicate shift delta 0x{delta:08x}")
+        seen_shifts.add(delta)
+        cv = [u32(x) for x in c["cv"]]
+        mL = [u32(x) for x in c["mL"]]
+        mR = [u32(x) for x in c["mR"]]
+        _req(mL != mR, f"shifted SFS #{c['index']}: mL == mR")
+        hL, AL, EL, wL = compress39(cv, mL)
+        hR, AR, ER, wR = compress39(cv, mR)
+        hL_hex = "".join(f"{x:08x}" for x in hL)
+        hR_hex = "".join(f"{x:08x}" for x in hR)
+        dw = [(wR[i] - wL[i]) & M for i in range(39)]
+        _req(hL_hex == hR_hex == c["digest_39r_hex"], f"shifted SFS #{c['index']}: 39R digest mismatch")
+        _req(((s0(mR[11]) - s0(mL[11])) & M) == ds, f"shifted SFS #{c['index']}: ds0(W11) mismatch")
+        _req(EL[8] == 0x8A4D80CB and AL[17] == AR[17] == ((0xCFA71A15 + delta) & M), f"shifted SFS #{c['index']}: shifted A17/EL8 mismatch")
+        _req(EL[17] == ((0xFBCDC570 + delta) & M) and ER[17] == ((0xFAC58D71 + delta) & M), f"shifted SFS #{c['index']}: shifted E17 mismatch")
+        _req(wL[16] == 0x7D7CAACE and wL[17] == ((0x3B283423 + delta) & M), f"shifted SFS #{c['index']}: shifted W16/W17 mismatch")
+        _req(not any(dw[18:24]) and dw[24] == 0x06020000 and dw[25] == 0 and dw[26] == 0x80000000 and not any(dw[27:]), f"shifted SFS #{c['index']}: schedule mismatch")
+    print(f"[PASS] Hit7_EL8SWAP shifted Arm-C (delta != 0) 39R SFS collisions: {len(cols)}/{len(cols)} verified (8 total full 39R SFS collisions)")
+
+
 def main() -> int:
     verify_hit7_core()
     verify_el8_fiber_uniqueness()
     verify_4class_sfs_collisions()
+    verify_shifted_armc_sfs_collisions()
     verify_16stream_std_iv_witnesses()
     verify_exact_rational_p5a()
     verify_m9_corpus()
