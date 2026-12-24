@@ -465,6 +465,16 @@ def verify_sha256_r43_op1_rot0() -> None:
     )
 
 
+def verify_sha256_r44_fuse31_sm11() -> None:
+    """Verify R=44 SHA-256 SFS FUSE-31 K=29 #1/832 champion DK=0x00080fc1 (9 44R FIPS
+    schedules, 32 18R r=26..43 soliton witnesses, and C99/CUDA build+selftest)."""
+    subprocess.run(
+        [sys.executable, "-O", str(ROOT / "sha256/r44/fuse31_sm11/verify_r44_fuse31_sm11.py")],
+        check=True,
+        timeout=120,
+    )
+
+
 def main() -> int:
     verify_sha256_global_schedule_atlas()
     lean_verified = verify_sha256_r40()
@@ -472,6 +482,7 @@ def main() -> int:
     verify_sha256_r39_b31_naf5()
     verify_sha256_r39_hit7_el8swap()
     verify_sha256_r43_op1_rot0()
+    verify_sha256_r44_fuse31_sm11()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)
