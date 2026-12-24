@@ -444,11 +444,23 @@ def verify_sha256_r39_b31_naf5() -> None:
     )
 
 
+def verify_sha256_r39_hit7_el8swap() -> None:
+    """Verify Hit7_EL8SWAP (80.583462 g #1 valid R=39 core), exhaustive 2^32 EL8_fiber
+    uniqueness, 4-class full 39R SFS collisions, 16-stream standard-IV Step-17 witnesses,
+    exact zero-MC rational P5a_T1 = 43,908,997,970,958,825 / 2^123, and 12 M9-valid cores."""
+    subprocess.run(
+        [sys.executable, "-O", str(ROOT / "sha256/r39_hit7_el8swap/verify_hit7_el8swap.py")],
+        check=True,
+        timeout=120,
+    )
+
+
 def main() -> int:
     verify_sha256_global_schedule_atlas()
     lean_verified = verify_sha256_r40()
     verify_pr1_contributions()
     verify_sha256_r39_b31_naf5()
+    verify_sha256_r39_hit7_el8swap()
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r28_r29/r29-matched-seed1-collision-check.txt", 29)
     verify_collision_check_file(ROOT / "sha256/signed_characteristics/r39/collision-check.txt", 39)
